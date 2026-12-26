@@ -1,0 +1,2411 @@
+// یادآور سرویس خودرو — سرویس‌های دوره‌ای و تعمیرات را بر اساس کارکرد و زمان پیگیری می‌کند
+import calendar
+import dom
+import str
+
+// ---------- وضعیت برنامه و متغیرهای سراسری ----------
+mut امروز := calendar.JalaliToJDN(calendar.TodayJalali())
+mut نامخودرو := بارگذارینام()
+mut کارکردفعلی := بارگذاریکارکرد()
+mut سرویسها := بارگذاریسرویسها()
+mut تعمیرها := بارگذاریتعمیرها()
+mut پیشنویسنام := نامخودرو
+mut پیشنویسکارکرد := str.FromInt(کارکردفعلی)
+mut پیامخودرو := ""
+mut پیامخودروخوب := false
+mut فرمسرویس := false
+mut ویرایششناسه := 0
+mut ورودیآیکون := "🔧"
+mut ورودیعنوان := ""
+mut ورودیهرکیلومتر := ""
+mut ورودیهرماه := ""
+mut ورودیآخرکیلومتر := ""
+mut ورودیآخرتاریخ := ""
+mut خطایسرویس := ""
+mut فرمتعمیر := false
+mut عنوانتعمیر := ""
+mut تاریختعمیر := ""
+mut کیلومترتعمیر := ""
+mut هزینهتعمیر := ""
+mut یادداشتتعمیر := ""
+mut سرویسمربوط := 0
+mut خطایتعمیر := ""
+mut حذفسرویس := 0
+mut حذفتعمیر := 0
+
+// ---------- گونه‌ها ----------
+struct سرویس:
+    pub شناسه: int = 0
+    pub نام: str = ""
+    pub آیکون: str = "🔧"
+    pub هرکیلومتر: i64 = 0
+    pub هرماه: i64 = 0
+    pub آخرکیلومتر: i64 = 0
+    pub آخرتاریخ: i64 = 0
+end
+
+struct تعمیر:
+    pub شناسه: int = 0
+    pub نام: str = ""
+    pub روز: i64 = 0
+    pub کیلومتر: i64 = 0
+    pub هزینه: i64 = 0
+    pub یادداشت: str = ""
+    pub سرویسمربوط: int = 0
+end
+
+// ---------- ذخیره‌سازی و بازخوانی ----------
+func بارگذارینام(): str:
+    خام := dom.StoreGetStr("carapp.name")
+    if خام.Len() == 0:
+        ret "خودرو من"
+    end
+    ret خام
+end
+
+func بارگذاریکارکرد(): i64:
+    خام := dom.StoreGetStr("carapp.km")
+    if خام.Len() == 0:
+        ret 0
+    end
+    mut خوب := false
+    مقدار := str.ToInt64(خام, خوب)
+    if not خوب or مقدار < 0:
+        ret 0
+    end
+    ret مقدار
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func بارگذاریسرویسها(): Vector<سرویس>:
+    mut خروجی := Vector {} as Vector<سرویس>
+    خام := dom.StoreGetStr("carapp.services")
+    if خام.Len() == 0:
+        ret خروجی
+    end
+    خطها := خام.Split("\n")
+    each خط in خطها:
+        if خط.Len() > 0:
+            بخشها := خط.Split("|")
+            if بخشها.Len() >= 7:
+                mut خ۱ := false
+                شناسه := str.ToInt64(بخشها.Get(0), خ۱)
+                mut خ۲ := false
+                هرک := str.ToInt64(بخشها.Get(3), خ۲)
+                mut خ۳ := false
+                هرم := str.ToInt64(بخشها.Get(4), خ۳)
+                mut خ۴ := false
+                آخرک := str.ToInt64(بخشها.Get(5), خ۴)
+                mut خ۵ := false
+                آخرد := str.ToInt64(بخشها.Get(6), خ۵)
+                if خ۱ and خ۲ and خ۳ and خ۴ and خ۵:
+                    خروجی.Push(سرویس {
+                        شناسه = شناسه as int
+                        نام = بخشها.Get(2)
+                        آیکون = بخشها.Get(1)
+                        هرکیلومتر = هرک
+                        هرماه = هرم
+                        آخرکیلومتر = آخرک
+                        آخرتاریخ = آخرد
+                    })
+                end
+            end
+        end
+    end
+    ret خروجی
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func بارگذاریتعمیرها(): Vector<تعمیر>:
+    mut خروجی := Vector {} as Vector<تعمیر>
+    خام := dom.StoreGetStr("carapp.logs")
+    if خام.Len() == 0:
+        ret خروجی
+    end
+    خطها := خام.Split("\n")
+    each خط in خطها:
+        if خط.Len() > 0:
+            بخشها := خط.Split("|")
+            if بخشها.Len() >= 7:
+                mut خ۱ := false
+                ش := str.ToInt64(بخشها.Get(0), خ۱)
+                mut خ۲ := false
+                ر := str.ToInt64(بخشها.Get(2), خ۲)
+                mut خ۳ := false
+                کیل := str.ToInt64(بخشها.Get(3), خ۳)
+                mut خ۴ := false
+                هز := str.ToInt64(بخشها.Get(4), خ۴)
+                mut خ۵ := false
+                مرب := str.ToInt64(بخشها.Get(6), خ۵)
+                if خ۱ and خ۲ and خ۳ and خ۴ and خ۵:
+                    خروجی.Push(تعمیر {
+                        شناسه = ش as int
+                        نام = بخشها.Get(1)
+                        روز = ر
+                        کیلومتر = کیل
+                        هزینه = هز
+                        یادداشت = بخشها.Get(5)
+                        سرویسمربوط = مرب as int
+                    })
+                end
+            end
+        end
+    end
+    ret خروجی
+end
+
+func ذخیرهمشخصات():
+    dom.StoreSetStr("carapp.name", پاکسازی(نامخودرو))
+    dom.StoreSetStr("carapp.km", str.FromInt(کارکردفعلی))
+end
+
+func ذخیرهسرویسها():
+    mut خروجی := ""
+    each س in سرویسها:
+        خروجی += str.FromInt(س.شناسه as i64) + "|" + پاکسازی(س.آیکون) + "|" + پاکسازی(س.نام) + "|" + str.FromInt(س.هرکیلومتر) + "|" + str.FromInt(س.هرماه) + "|" + str.FromInt(س.آخرکیلومتر) + "|" + str.FromInt(س.آخرتاریخ) + "\n"
+    end
+    dom.StoreSetStr("carapp.services", خروجی)
+end
+
+func ذخیرهتعمیرها():
+    mut خروجی := ""
+    each ت in تعمیرها:
+        خروجی += str.FromInt(ت.شناسه as i64) + "|" + پاکسازی(ت.نام) + "|" + str.FromInt(ت.روز) + "|" + str.FromInt(ت.کیلومتر) + "|" + str.FromInt(ت.هزینه) + "|" + پاکسازی(ت.یادداشت) + "|" + str.FromInt(ت.سرویسمربوط as i64) + "\n"
+    end
+    dom.StoreSetStr("carapp.logs", خروجی)
+end
+
+// ---------- کمک‌تابع‌های متن و عدد ----------
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func پاکسازی(متن: str): str:
+    mut t := متن.Trim()
+    t = str.Replace(t, "|", " ")
+    t = str.Replace(t, "\n", " ")
+    t = str.Replace(t, "\r", " ")
+    t = str.Replace(t, "\t", " ")
+    ret t
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func ارقاملاتین(متن: str): str:
+    mut t := متن.Trim()
+    t = str.Replace(t, "۰", "0")
+    t = str.Replace(t, "۱", "1")
+    t = str.Replace(t, "۲", "2")
+    t = str.Replace(t, "۳", "3")
+    t = str.Replace(t, "۴", "4")
+    t = str.Replace(t, "۵", "5")
+    t = str.Replace(t, "۶", "6")
+    t = str.Replace(t, "۷", "7")
+    t = str.Replace(t, "۸", "8")
+    t = str.Replace(t, "۹", "9")
+    t = str.Replace(t, "٠", "0")
+    t = str.Replace(t, "١", "1")
+    t = str.Replace(t, "٢", "2")
+    t = str.Replace(t, "٣", "3")
+    t = str.Replace(t, "٤", "4")
+    t = str.Replace(t, "٥", "5")
+    t = str.Replace(t, "٦", "6")
+    t = str.Replace(t, "٧", "7")
+    t = str.Replace(t, "٨", "8")
+    t = str.Replace(t, "٩", "9")
+    t = str.Replace(t, "٬", "")
+    t = str.Replace(t, ",", "")
+    t = str.Replace(t, "،", "")
+    t = str.Replace(t, " ", "")
+    ret t
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func ارقامفارسی(متن: str): str:
+    mut t := متن
+    t = str.Replace(t, "0", "۰")
+    t = str.Replace(t, "1", "۱")
+    t = str.Replace(t, "2", "۲")
+    t = str.Replace(t, "3", "۳")
+    t = str.Replace(t, "4", "۴")
+    t = str.Replace(t, "5", "۵")
+    t = str.Replace(t, "6", "۶")
+    t = str.Replace(t, "7", "۷")
+    t = str.Replace(t, "8", "۸")
+    t = str.Replace(t, "9", "۹")
+    ret t
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func عددنمایش(ن: i64): str:
+    mut s := str.FromInt(ن)
+    mut منفی := false
+    if s.Len() > 0 and s.Substr(0, 1) == "-":
+        منفی = true
+        s = s.Substr(1, s.Len() - 1)
+    end
+    mut خروجی := ""
+    mut شمار := 0
+    mut مکان := s.Len() - 1
+    until مکان >= 0:
+        خروجی = s.Substr(مکان, 1) + خروجی
+        شمار++
+        if شمار % 3 == 0 and مکان > 0:
+            خروجی = "٬" + خروجی
+        end
+        مکان--
+    end
+    if منفی:
+        خروجی = "-" + خروجی
+    end
+    ret ارقامفارسی(خروجی)
+end
+
+func عددصحیح(متن: str, خوب &: bool): i64:
+    t := ارقاملاتین(متن)
+    خوب = true
+    if t.Len() == 0:
+        ret 0
+    end
+    mut درستخوانی := false
+    مقدار := str.ToInt64(t, درستخوانی)
+    خوب = درستخوانی
+    ret مقدار
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func درصدمتن(ن: i64): str:
+    if ن < 0:
+        ret "0%"
+    end
+    if ن > 100:
+        ret "100%"
+    end
+    ret str.FromInt(ن) + "%"
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func دورقمی(ن: int): str:
+    if ن < 10:
+        ret "0" + str.FromInt(ن as i64)
+    end
+    ret str.FromInt(ن as i64)
+end
+
+// ---------- تاریخ شمسی ----------
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func تاریخورودی(روز: i64): str:
+    d := calendar.JDNToJalali(روز)
+    ret str.FromInt(d.year as i64) + "/" + دورقمی(d.month) + "/" + دورقمی(d.day)
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func تاریخنمایش(روز: i64): str:
+    d := calendar.JDNToJalali(روز)
+    ret ارقامفارسی(str.FromInt(d.day as i64)) + " " + calendar.JalaliMonthNameFa(d.month) + " " + ارقامفارسی(str.FromInt(d.year as i64))
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func تاریخکامل(روز: i64): str:
+    هفته := calendar.JalaliWeekday(روز)
+    ret calendar.JalaliWeekdayNameFa(هفته) + " " + تاریخنمایش(روز)
+end
+
+func تاریخخوانی(متن: str, خوب &: bool): i64:
+    خوب = false
+    mut t := ارقاملاتین(متن)
+    t = str.Replace(t, "-", "/")
+    بخشها := t.Split("/")
+    if بخشها.Len() != 3:
+        ret 0
+    end
+    mut خ۱ := false
+    سال := str.ToInt64(بخشها.Get(0), خ۱)
+    mut خ۲ := false
+    ماه := str.ToInt64(بخشها.Get(1), خ۲)
+    mut خ۳ := false
+    روزعدد := str.ToInt64(بخشها.Get(2), خ۳)
+    if not خ۱ or not خ۲ or not خ۳:
+        ret 0
+    end
+    if سال < 1300 or سال > 1500 or ماه < 1 or ماه > 12 or روزعدد < 1 or روزعدد > 31:
+        ret 0
+    end
+    if not calendar.IsValidJalaliDate(سال as int, ماه as int, روزعدد as int):
+        ret 0
+    end
+    خوب = true
+    ret calendar.JalaliToJDN(calendar.JalaliDate { year = سال as int, month = ماه as int, day = روزعدد as int })
+end
+
+// ---------- جست‌وجو در فهرست‌ها ----------
+func شاخصسرویس(شناسه: int): int:
+    repeat سرویسها.Len() in ن:
+        if سرویسها.Get(ن).شناسه == شناسه:
+            ret ن
+        end
+    end
+    ret -1
+end
+
+func شاخصتعمیر(شناسه: int): int:
+    repeat تعمیرها.Len() in ن:
+        if تعمیرها.Get(ن).شناسه == شناسه:
+            ret ن
+        end
+    end
+    ret -1
+end
+
+func شناسهبعدیسرویس(): int:
+    mut بیشترین := 0
+    each س in سرویسها:
+        if س.شناسه > بیشترین:
+            بیشترین = س.شناسه
+        end
+    end
+    ret بیشترین + 1
+end
+
+func شناسهبعدیتعمیر(): int:
+    mut بیشترین := 0
+    each ت in تعمیرها:
+        if ت.شناسه > بیشترین:
+            بیشترین = ت.شناسه
+        end
+    end
+    ret بیشترین + 1
+end
+
+// ---------- محاسبه یادآورها ----------
+func باقیماندهکیلومتر(س: سرویس): i64:
+    if س.هرکیلومتر <= 0:
+        ret 0
+    end
+    ret س.آخرکیلومتر + س.هرکیلومتر - کارکردفعلی
+end
+
+func موعدروز(س: سرویس): i64:
+    if س.هرماه <= 0:
+        ret 0
+    end
+    d := calendar.JDNToJalali(س.آخرتاریخ)
+    ret calendar.JalaliToJDN(calendar.AddMonthsJalali(d, س.هرماه as int))
+end
+
+func باقیماندهروز(س: سرویس): i64:
+    if س.هرماه <= 0:
+        ret 0
+    end
+    ret موعدروز(س) - امروز
+end
+
+func درصدکیلومتر(س: سرویس): i64:
+    if س.هرکیلومتر <= 0:
+        ret 0
+    end
+    ret ((کارکردفعلی - س.آخرکیلومتر) * 100) / س.هرکیلومتر
+end
+
+func درصدزمان(س: سرویس): i64:
+    if س.هرماه <= 0:
+        ret 0
+    end
+    کل := موعدروز(س) - س.آخرتاریخ
+    if کل <= 0:
+        ret 100
+    end
+    ret ((امروز - س.آخرتاریخ) * 100) / کل
+end
+
+func درصدگذشته(س: سرویس): i64:
+    ک := درصدکیلومتر(س)
+    ز := درصدزمان(س)
+    if ز > ک:
+        ret ز
+    end
+    ret ک
+end
+
+func وضعیتمورد(س: سرویس): int:
+    mut نزدیک := false
+    if س.هرکیلومتر > 0:
+        ب := باقیماندهکیلومتر(س)
+        if ب <= 0:
+            ret 2
+        end
+        if ب <= 500:
+            نزدیک = true
+        end
+    end
+    if س.هرماه > 0:
+        ب := باقیماندهروز(س)
+        if ب <= 0:
+            ret 2
+        end
+        if ب <= 14:
+            نزدیک = true
+        end
+    end
+    if درصدگذشته(س) >= 90:
+        نزدیک = true
+    end
+    if نزدیک:
+        ret 1
+    end
+    ret 0
+end
+
+func تعدادوضعیت(حالت: int): int:
+    mut شمار := 0
+    each س in سرویسها:
+        if وضعیتمورد(س) == حالت:
+            شمار++
+        end
+    end
+    ret شمار
+end
+
+@leak "عنوان صفحه تا پایان اجرا می‌ماند"
+func بهروزرسانیعنوان():
+    عقب := تعدادوضعیت(2)
+    نزدیک := تعدادوضعیت(1)
+    if عقب > 0:
+        dom.SetTitle("⛔ " + عددنمایش(عقب as i64) + " سرویس عقب‌افتاده | یادآور سرویس خودرو")
+    else نزدیک > 0:
+        dom.SetTitle("⚠️ " + عددنمایش(نزدیک as i64) + " سرویس نزدیک به موعد | یادآور سرویس خودرو")
+    else:
+        dom.SetTitle("یادآور سرویس خودرو")
+    end
+end
+
+func جمعکلهزینهها(): i64:
+    mut جمع := 0 as i64
+    each ت in تعمیرها:
+        جمع += ت.هزینه
+    end
+    ret جمع
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func متنفاصله(س: سرویس): str:
+    mut خروجی := ""
+    if س.هرکیلومتر > 0:
+        خروجی = "هر " + عددنمایش(س.هرکیلومتر) + " کیلومتر"
+    end
+    if س.هرماه > 0:
+        if خروجی.Len() > 0:
+            خروجی += " یا "
+        end
+        خروجی += "هر " + عددنمایش(س.هرماه) + " ماه"
+    end
+    ret خروجی
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func باقیماندهکیلومترمتن(س: سرویس): str:
+    ب := باقیماندهکیلومتر(س)
+    if ب > 0:
+        ret عددنمایش(ب) + " کیلومتر مانده"
+    end
+    if ب == 0:
+        ret "به موعد رسیده"
+    end
+    ret عددنمایش(-ب) + " کیلومتر گذشته"
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func باقیماندهروزمتن(س: سرویس): str:
+    ب := باقیماندهروز(س)
+    if ب > 0:
+        ret عددنمایش(ب) + " روز مانده"
+    end
+    if ب == 0:
+        ret "امروز موعدش است"
+    end
+    ret عددنمایش(-ب) + " روز گذشته"
+end
+
+func رتبهمورد(س: سرویس): i64:
+    ret (وضعیتمورد(س) as i64) * 1000000 + درصدگذشته(س)
+end
+
+func رتبهشناسه(شناسه: int): i64:
+    ش := شاخصسرویس(شناسه)
+    if ش < 0:
+        ret 0
+    end
+    ret رتبهمورد(سرویسها.Get(ش))
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func سرویسهایمرتب(): Vector<int>:
+    mut شناسهها := Vector {} as Vector<int>
+    each س in سرویسها:
+        شناسهها.Push(س.شناسه)
+    end
+    repeat شناسهها.Len():
+        repeat شناسهها.Len() - 1 in ب:
+            if رتبهشناسه(شناسهها.Get(ب)) < رتبهشناسه(شناسهها.Get(ب + 1)):
+                موقت := شناسهها.Get(ب)
+                شناسهها.Set(ب, شناسهها.Get(ب + 1))
+                شناسهها.Set(ب + 1, موقت)
+            end
+        end
+    end
+    ret شناسهها
+end
+
+func جدیدتراست(الف: int, ب: int): bool:
+    شا := شاخصتعمیر(الف)
+    شب := شاخصتعمیر(ب)
+    if شا < 0 or شب < 0:
+        ret false
+    end
+    تا := تعمیرها.Get(شا)
+    تب := تعمیرها.Get(شب)
+    if تا.روز != تب.روز:
+        ret تا.روز > تب.روز
+    end
+    ret تا.شناسه > تب.شناسه
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func تعمیرهایمرتب(): Vector<int>:
+    mut شناسهها := Vector {} as Vector<int>
+    each ت in تعمیرها:
+        شناسهها.Push(ت.شناسه)
+    end
+    repeat شناسهها.Len():
+        repeat شناسهها.Len() - 1 in ب:
+            if جدیدتراست(شناسهها.Get(ب + 1), شناسهها.Get(ب)):
+                موقت := شناسهها.Get(ب)
+                شناسهها.Set(ب, شناسهها.Get(ب + 1))
+                شناسهها.Set(ب + 1, موقت)
+            end
+        end
+    end
+    ret شناسهها
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func برچسبسرویس(شناسه: int): str:
+    ش := شاخصسرویس(شناسه)
+    if ش < 0:
+        ret ""
+    end
+    س := سرویسها.Get(ش)
+    ret س.آیکون + " " + س.نام
+end
+
+@leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
+func نامسرویس(شناسه: int): str:
+    ش := شاخصسرویس(شناسه)
+    if ش < 0:
+        ret ""
+    end
+    ret سرویسها.Get(ش).نام
+end
+
+func سرویسگرفتن(شناسه: int): سرویس:
+    ش := شاخصسرویس(شناسه)
+    if ش < 0:
+        ret سرویس {}
+    end
+    ret سرویسها.Get(ش)
+end
+
+func تعمیرگرفتن(شناسه: int): تعمیر:
+    ش := شاخصتعمیر(شناسه)
+    if ش < 0:
+        ret تعمیر {}
+    end
+    ret تعمیرها.Get(ش)
+end
+
+func وضعیتشناسه(شناسه: int): int:
+    ش := شاخصسرویس(شناسه)
+    if ش < 0:
+        ret 0
+    end
+    ret وضعیتمورد(سرویسها.Get(ش))
+end
+
+// ---------- رنگ‌ها و برچسب‌ها ----------
+pure func رنگوضعیت(حالت: int): str:
+    if حالت == 2:
+        ret "#b91c1c"
+    end
+    if حالت == 1:
+        ret "#b45309"
+    end
+    ret "#047857"
+end
+
+pure func پسزمینهوضعیت(حالت: int): str:
+    if حالت == 2:
+        ret "#fee2e2"
+    end
+    if حالت == 1:
+        ret "#fef3c7"
+    end
+    ret "#d1fae5"
+end
+
+pure func متنوضعیت(حالت: int): str:
+    if حالت == 2:
+        ret "گذشته از موعد"
+    end
+    if حالت == 1:
+        ret "نزدیک به موعد"
+    end
+    ret "در وضعیت خوب"
+end
+
+pure func آیکونوضعیت(حالت: int): str:
+    if حالت == 2:
+        ret "⛔"
+    end
+    if حالت == 1:
+        ret "⚠️"
+    end
+    ret "✅"
+end
+
+pure func رنگنوار(حالت: int): str:
+    if حالت == 2:
+        ret "#ef4444"
+    end
+    if حالت == 1:
+        ret "#f59e0b"
+    end
+    ret "#10b981"
+end
+
+pure func زمینهالگو(رنگ: str): str:
+    if رنگ == "red":
+        ret "#fee2e2"
+    end
+    if رنگ == "amber":
+        ret "#fef3c7"
+    end
+    if رنگ == "green":
+        ret "#d1fae5"
+    end
+    if رنگ == "sky":
+        ret "#e0f2fe"
+    end
+    ret "#f1f5f9"
+end
+
+pure func رنگالگو(رنگ: str): str:
+    if رنگ == "red":
+        ret "#b91c1c"
+    end
+    if رنگ == "amber":
+        ret "#b45309"
+    end
+    if رنگ == "green":
+        ret "#047857"
+    end
+    if رنگ == "sky":
+        ret "#0369a1"
+    end
+    ret "#475569"
+end
+
+// ---------- مشخصات خودرو ----------
+@leak "وضعیت برنامه تا پایان اجرا زنده می‌ماند"
+func ذخیرهمشخصاتخودرو():
+    نام := پاکسازی(پیشنویسنام)
+    if نام.Len() == 0:
+        پیامخودرو = "نام خودرو را وارد کنید."
+        پیامخودروخوب = false
+        ret
+    end
+    mut خوب := false
+    کیل := عددصحیح(پیشنویسکارکرد, خوب)
+    if not خوب or کیل < 0:
+        پیامخودرو = "کارکرد خودرو را به عدد درست (کیلومتر) وارد کنید."
+        پیامخودروخوب = false
+        ret
+    end
+    نامخودرو = نام
+    کارکردفعلی = کیل
+    ذخیرهمشخصات()
+    بهروزرسانیعنوان()
+    پیامخودرو = "مشخصات خودرو ذخیره شد."
+    پیامخودروخوب = true
+end
+
+// ---------- فرم سرویس دوره‌ای ----------
+func بازکردنافزودنسرویس():
+    فرمسرویس = true
+    ویرایششناسه = 0
+    ورودیعنوان = ""
+    ورودیآیکون = "🔧"
+    ورودیهرکیلومتر = ""
+    ورودیهرماه = ""
+    ورودیآخرکیلومتر = str.FromInt(کارکردفعلی)
+    ورودیآخرتاریخ = تاریخورودی(امروز)
+    خطایسرویس = ""
+    حذفسرویس = 0
+    حذفتعمیر = 0
+end
+
+func بازکردنویرایشسرویس(شناسه: int):
+    ش := شاخصسرویس(شناسه)
+    if ش < 0:
+        ret
+    end
+    س := سرویسها.Get(ش)
+    فرمسرویس = true
+    ویرایششناسه = س.شناسه
+    ورودیعنوان = س.نام
+    ورودیآیکون = س.آیکون
+    ورودیهرکیلومتر = س.هرکیلومتر > 0 ? str.FromInt(س.هرکیلومتر) : ""
+    ورودیهرماه = س.هرماه > 0 ? str.FromInt(س.هرماه) : ""
+    ورودیآخرکیلومتر = str.FromInt(س.آخرکیلومتر)
+    ورودیآخرتاریخ = تاریخورودی(س.آخرتاریخ)
+    خطایسرویس = ""
+    حذفسرویس = 0
+    حذفتعمیر = 0
+end
+
+func بستنفرمسرویس():
+    فرمسرویس = false
+    خطایسرویس = ""
+end
+
+@leak "وضعیت برنامه تا پایان اجرا زنده می‌ماند"
+func ثبتفرمسرویس():
+    نام := پاکسازی(ورودیعنوان)
+    if نام.Len() == 0:
+        خطایسرویس = "عنوان سرویس را وارد کنید."
+        ret
+    end
+    mut خک := false
+    هرک := عددصحیح(ورودیهرکیلومتر, خک)
+    if not خک or هرک < 0 or هرک > 1000000:
+        خطایسرویس = "فاصله کیلومتری را به عدد درست وارد کنید (یا خالی بگذارید)."
+        ret
+    end
+    mut خم := false
+    هرم := عددصحیح(ورودیهرماه, خم)
+    if not خم or هرم < 0 or هرم > 240:
+        خطایسرویس = "فاصله زمانی (ماه) را به عدد درست وارد کنید (یا خالی بگذارید)."
+        ret
+    end
+    if هرک == 0 and هرم == 0:
+        خطایسرویس = "حداقل یکی از دو فاصله کیلومتری یا زمانی را وارد کنید."
+        ret
+    end
+    if ارقاملاتین(ورودیآخرکیلومتر).Len() == 0:
+        خطایسرویس = "کیلومتر آخرین سرویس را وارد کنید."
+        ret
+    end
+    mut خل := false
+    آخرک := عددصحیح(ورودیآخرکیلومتر, خل)
+    if not خل or آخرک < 0:
+        خطایسرویس = "کیلومتر آخرین سرویس را به عدد درست وارد کنید."
+        ret
+    end
+    if آخرک > کارکردفعلی:
+        خطایسرویس = "کیلومتر آخرین سرویس از کارکرد فعلی خودرو (" + عددنمایش(کارکردفعلی) + " کیلومتر) بیشتر است."
+        ret
+    end
+    mut خد := false
+    آخرد := تاریخخوانی(ورودیآخرتاریخ, خد)
+    if not خد:
+        خطایسرویس = "تاریخ آخرین سرویس را مثل ۱۴۰۵/۱۰/۰۵ وارد کنید."
+        ret
+    end
+    if آخرد > امروز:
+        خطایسرویس = "تاریخ آخرین سرویس نمیتواند بعد از امروز باشد."
+        ret
+    end
+    mut آیکون := پاکسازی(ورودیآیکون)
+    if آیکون.Len() == 0:
+        آیکون = "🔧"
+    end
+    if ویرایششناسه == 0:
+        سرویسها.Push(سرویس {
+            شناسه = شناسهبعدیسرویس()
+            نام = نام
+            آیکون = آیکون
+            هرکیلومتر = هرک
+            هرماه = هرم
+            آخرکیلومتر = آخرک
+            آخرتاریخ = آخرد
+        })
+    else:
+        ش := شاخصسرویس(ویرایششناسه)
+        if ش >= 0:
+            سرویسها.Set(ش, سرویس {
+                شناسه = ویرایششناسه
+                نام = نام
+                آیکون = آیکون
+                هرکیلومتر = هرک
+                هرماه = هرم
+                آخرکیلومتر = آخرک
+                آخرتاریخ = آخرد
+            })
+        end
+    end
+    ذخیرهسرویسها()
+    بهروزرسانیعنوان()
+    بستنفرمسرویس()
+end
+
+func درخواستحذفسرویس(شناسه: int):
+    حذفسرویس = شناسه
+    حذفتعمیر = 0
+end
+
+func درخواستحذفتعمیر(شناسه: int):
+    حذفتعمیر = شناسه
+    حذفسرویس = 0
+end
+
+func لغوحذف():
+    حذفسرویس = 0
+    حذفتعمیر = 0
+end
+
+func حذفنهاییسرویس(شناسه: int):
+    ش := شاخصسرویس(شناسه)
+    if ش >= 0:
+        سرویسها.RemoveAt(ش)
+        ذخیرهسرویسها()
+    end
+    بهروزرسانیعنوان()
+    حذفسرویس = 0
+end
+
+func حذفنهاییتعمیر(شناسه: int):
+    ش := شاخصتعمیر(شناسه)
+    if ش >= 0:
+        تعمیرها.RemoveAt(ش)
+        ذخیرهتعمیرها()
+    end
+    حذفتعمیر = 0
+end
+
+// ---------- سرویس‌های رایج ----------
+func افزودنالگو(نام: str, آیکون: str, هرک: i64, هرم: i64):
+    سرویسها.Push(سرویس {
+        شناسه = شناسهبعدیسرویس()
+        نام = نام
+        آیکون = آیکون
+        هرکیلومتر = هرک
+        هرماه = هرم
+        آخرکیلومتر = کارکردفعلی
+        آخرتاریخ = امروز
+    })
+end
+
+@leak "وضعیت برنامه تا پایان اجرا زنده می‌ماند"
+func افزودنالگوها():
+    افزودنالگو("تعویض روغن موتور", "🛢️", 5000, 6)
+    افزودنالگو("فیلتر هوا", "🌀", 15000, 12)
+    افزودنالگو("فیلتر کابین", "❄️", 15000, 12)
+    افزودنالگو("شمعها", "⚡", 30000, 24)
+    افزودنالگو("لاستیکها", "🛞", 40000, 24)
+    افزودنالگو("مایع خنککننده", "💧", 40000, 24)
+    افزودنالگو("روغن گیربکس", "⚙️", 60000, 36)
+    افزودنالگو("تسمه تایم", "🔁", 80000, 48)
+    افزودنالگو("باتری", "🔋", 0, 36)
+    ذخیرهسرویسها()
+    بهروزرسانیعنوان()
+    حذفسرویس = 0
+    حذفتعمیر = 0
+end
+
+// ---------- فرم ثبت تعمیر ----------
+func بازکردنتعمیرجدید():
+    فرمتعمیر = true
+    عنوانتعمیر = ""
+    تاریختعمیر = تاریخورودی(امروز)
+    کیلومترتعمیر = str.FromInt(کارکردفعلی)
+    هزینهتعمیر = ""
+    یادداشتتعمیر = ""
+    سرویسمربوط = 0
+    خطایتعمیر = ""
+    حذفسرویس = 0
+    حذفتعمیر = 0
+end
+
+func بازکردنسرویسانجامشده(شناسه: int):
+    ش := شاخصسرویس(شناسه)
+    if ش < 0:
+        ret
+    end
+    س := سرویسها.Get(ش)
+    فرمتعمیر = true
+    عنوانتعمیر = س.نام
+    تاریختعمیر = تاریخورودی(امروز)
+    کیلومترتعمیر = str.FromInt(کارکردفعلی)
+    هزینهتعمیر = ""
+    یادداشتتعمیر = ""
+    سرویسمربوط = س.شناسه
+    خطایتعمیر = ""
+    حذفسرویس = 0
+    حذفتعمیر = 0
+end
+
+@leak "وضعیت برنامه تا پایان اجرا زنده می‌ماند"
+func تغییرسرویستعمیر(مقدار: str):
+    if مقدار.Len() == 0:
+        سرویسمربوط = 0
+        ret
+    end
+    mut خوب := false
+    ش := str.ToInt64(مقدار, خوب)
+    if خوب:
+        سرویسمربوط = ش as int
+        if عنوانتعمیر.Trim().Len() == 0:
+            عنوانتعمیر = نامسرویس(سرویسمربوط)
+        end
+    end
+end
+
+func بستنفرمتعمیر():
+    فرمتعمیر = false
+    خطایتعمیر = ""
+end
+
+@leak "وضعیت برنامه تا پایان اجرا زنده می‌ماند"
+func ثبتفرمتعمیر():
+    نام := پاکسازی(عنوانتعمیر)
+    if نام.Len() == 0:
+        خطایتعمیر = "عنوان تعمیر یا سرویس را وارد کنید."
+        ret
+    end
+    mut خد := false
+    روز := تاریخخوانی(تاریختعمیر, خد)
+    if not خد:
+        خطایتعمیر = "تاریخ را به شکل ۱۴۰۵/۱۰/۰۵ وارد کنید."
+        ret
+    end
+    if روز > امروز:
+        خطایتعمیر = "تاریخ نمیتواند بعد از امروز باشد."
+        ret
+    end
+    mut خک := false
+    کیل := عددصحیح(کیلومترتعمیر, خک)
+    if not خک or کیل < 0:
+        خطایتعمیر = "کیلومتر را به عدد درست وارد کنید."
+        ret
+    end
+    mut خه := false
+    هز := عددصحیح(هزینهتعمیر, خه)
+    if not خه or هز < 0:
+        خطایتعمیر = "هزینه را به عدد درست (تومان) وارد کنید."
+        ret
+    end
+    if سرویسمربوط != 0:
+        ش := شاخصسرویس(سرویسمربوط)
+        if ش < 0:
+            خطایتعمیر = "سرویس انتخابشده پیدا نشد."
+            ret
+        end
+        س := سرویسها.Get(ش)
+        if کیل < س.آخرکیلومتر:
+            خطایتعمیر = "کیلومتر واردشده از کیلومتر آخرین سرویس این مورد (" + عددنمایش(س.آخرکیلومتر) + ") کمتر است."
+            ret
+        end
+        if روز < س.آخرتاریخ:
+            خطایتعمیر = "تاریخ واردشده از تاریخ آخرین سرویس این مورد (" + تاریخنمایش(س.آخرتاریخ) + ") قدیمیتر است."
+            ret
+        end
+        سرویسها.Set(ش, سرویس {
+            شناسه = س.شناسه
+            نام = س.نام
+            آیکون = س.آیکون
+            هرکیلومتر = س.هرکیلومتر
+            هرماه = س.هرماه
+            آخرکیلومتر = کیل
+            آخرتاریخ = روز
+        })
+        ذخیرهسرویسها()
+    end
+    if کیل > کارکردفعلی:
+        کارکردفعلی = کیل
+        پیشنویسکارکرد = str.FromInt(کارکردفعلی)
+        ذخیرهمشخصات()
+    end
+    تعمیرها.Push(تعمیر {
+        شناسه = شناسهبعدیتعمیر()
+        نام = نام
+        روز = روز
+        کیلومتر = کیل
+        هزینه = هز
+        یادداشت = پاکسازی(یادداشتتعمیر)
+        سرویسمربوط = سرویسمربوط
+    })
+    ذخیرهتعمیرها()
+    بهروزرسانیعنوان()
+    بستنفرمتعمیر()
+end
+
+
+// ---------- بخش‌های نمایشی ----------
+component کاشیآیکون(آیکون: str, زمینه: str):
+    box:
+        layout = "row"
+        align = "center"
+        justify = "center"
+        width = 46
+        height = 46
+        radius = 14
+        shrink = 0
+        font size = 22
+        background = زمینه
+        content = آیکون
+    end
+end
+
+component نشانوضعیت(حالت: int):
+    box:
+        layout = "row"
+        align = "center"
+        gap = 4
+        padding = 4, 10
+        radius = 99
+        shrink = 0
+        font size = 12
+        font weight = 600
+        background = پسزمینهوضعیت(حالت)
+        color = رنگوضعیت(حالت)
+        content = آیکونوضعیت(حالت) + " " + متنوضعیت(حالت)
+    end
+end
+
+component کارتآمار(آیکون: str, مقدار: str, برچسب: str, رنگ: str):
+    box:
+        layout = "row"
+        align = "center"
+        gap = 12
+        padding = 14
+        radius = 16
+        background = "#ffffff"
+        border = 1, "solid", "#e2e8f0"
+        shadow = 0, 2, 8, "#0f172a0a"
+        کاشیآیکون:
+            آیکون = آیکون
+            زمینه = زمینهالگو(رنگ)
+        end
+        box:
+            layout = "column"
+            gap = 2
+            grow = 1
+            span:
+                font size = 20
+                font weight = 800
+                color = "#0f172a"
+                content = مقدار
+            end
+            span:
+                font size = 12
+                color = "#64748b"
+                content = برچسب
+            end
+        end
+    end
+end
+
+component ردیفنوار(برچسب: str, توضیح: str, باقی: str, درصد: i64, رنگ: str):
+    متنپهن := درصدمتن(درصد) as str
+    box:
+        layout = "column"
+        gap = 6
+        box:
+            layout = "row"
+            justify = "between"
+            align = "center"
+            gap = 6
+            wrap = true
+            span:
+                font size = 12
+                color = "#64748b"
+                content = برچسب + " · " + توضیح
+            end
+            span:
+                font size = 12
+                font weight = 700
+                color = رنگ
+                content = باقی
+            end
+        end
+        box:
+            width = 100%
+            height = 7
+            radius = 99
+            background = "#e2e8f0"
+            overflow = "hidden"
+            box:
+                width = متنپهن
+                height = 7
+                radius = 99
+                background = رنگ
+            end
+        end
+    end
+end
+
+component کارتسرویس(شناسه: int):
+    شاخص := شاخصسرویس(شناسه) as int
+    س := سرویسگرفتن(شناسه) as سرویس
+    حالت := وضعیتشناسه(شناسه) as int
+    if شاخص >= 0:
+        box:
+            layout = "column"
+            gap = 14
+            padding = 16
+            radius = 18
+            background = "#ffffff"
+            border width = 1
+            border style = "solid"
+            border color = (حالت == 2) ? "#fecaca" : ((حالت == 1) ? "#fde68a" : "#e2e8f0")
+            shadow = 0, 6, 18, "#0f172a0f"
+            box:
+                layout = "row"
+                align = "center"
+                gap = 12
+                کاشیآیکون:
+                    آیکون = س.آیکون
+                    زمینه = پسزمینهوضعیت(حالت)
+                end
+                box:
+                    layout = "column"
+                    gap = 2
+                    grow = 1
+                    span:
+                        font size = 15
+                        font weight = 700
+                        color = "#0f172a"
+                        content = س.نام
+                    end
+                    span:
+                        font size = 12
+                        color = "#64748b"
+                        content = متنفاصله(س)
+                    end
+                end
+                نشانوضعیت:
+                    حالت = حالت
+                end
+            end
+            box:
+                layout = "column"
+                gap = 10
+                if س.هرکیلومتر > 0:
+                    ردیفنوار:
+                        برچسب = "کارکرد"
+                        توضیح = عددنمایش(کارکردفعلی) + " از " + عددنمایش(س.آخرکیلومتر + س.هرکیلومتر) + " کیلومتر"
+                        باقی = باقیماندهکیلومترمتن(س)
+                        درصد = درصدکیلومتر(س)
+                        رنگ = رنگنوار(حالت)
+                    end
+                end
+                if س.هرماه > 0:
+                    ردیفنوار:
+                        برچسب = "زمان"
+                        توضیح = "موعد: " + تاریخنمایش(موعدروز(س))
+                        باقی = باقیماندهروزمتن(س)
+                        درصد = درصدزمان(س)
+                        رنگ = رنگنوار(حالت)
+                    end
+                end
+            end
+            if حذفسرویس == شناسه:
+                box:
+                    layout = "row"
+                    align = "center"
+                    gap = 8
+                    wrap = true
+                    span:
+                        grow = 1
+                        font size = 13
+                        color = "#b91c1c"
+                        content = "این سرویس از فهرست حذف شود؟"
+                    end
+                    button:
+                        padding = 7, 14
+                        radius = 10
+                        border = 0
+                        background = "#dc2626"
+                        color = "#ffffff"
+                        font size = 13
+                        font weight = 600
+                        cursor = "pointer"
+                        click = (): حذفنهاییسرویس(شناسه) end
+                        content = "بله، حذف کن"
+                    end
+                    button:
+                        padding = 7, 14
+                        radius = 10
+                        border = 1, "solid", "#cbd5e1"
+                        background = "#ffffff"
+                        color = "#334155"
+                        font size = 13
+                        cursor = "pointer"
+                        click = لغوحذف
+                        content = "انصراف"
+                    end
+                end
+            else:
+                box:
+                    layout = "row"
+                    align = "center"
+                    gap = 8
+                    wrap = true
+                    button:
+                        grow = 1
+                        padding = 9, 12
+                        radius = 11
+                        border = 0
+                        background = "#1d4ed8"
+                        color = "#ffffff"
+                        font size = 13
+                        font weight = 700
+                        cursor = "pointer"
+                        hover background = "#1e40af"
+                        click = (): بازکردنسرویسانجامشده(شناسه) end
+                        content = "✓ انجام شد"
+                    end
+                    button:
+                        padding = 9, 12
+                        radius = 11
+                        border = 1, "solid", "#cbd5e1"
+                        background = "#ffffff"
+                        color = "#334155"
+                        font size = 13
+                        cursor = "pointer"
+                        hover background = "#f1f5f9"
+                        click = (): بازکردنویرایشسرویس(شناسه) end
+                        content = "ویرایش"
+                    end
+                    button:
+                        padding = 8, 10
+                        radius = 11
+                        border = 1, "solid", "#fecaca"
+                        background = "#fff5f5"
+                        color = "#b91c1c"
+                        font size = 13
+                        cursor = "pointer"
+                        hover background = "#fee2e2"
+                        aria label = "حذف سرویس"
+                        click = (): درخواستحذفسرویس(شناسه) end
+                        content = "🗑"
+                    end
+                end
+            end
+        end
+    end
+end
+
+component کارتتعمیر(شناسه: int):
+    شاخص := شاخصتعمیر(شناسه) as int
+    ت := تعمیرگرفتن(شناسه) as تعمیر
+    پیوسته := (ت.سرویسمربوط != 0 and شاخصسرویس(ت.سرویسمربوط) >= 0)
+    روزتقویم := calendar.JDNToJalali(ت.روز) as calendar.JalaliDate
+    if شاخص >= 0:
+        box:
+            layout = "column"
+            gap = 10
+            padding = 12, 14
+            radius = 16
+            background = "#ffffff"
+            border = 1, "solid", "#e2e8f0"
+            box:
+                layout = "row"
+                gap = 12
+                box:
+                    layout = "column"
+                    align = "center"
+                    justify = "center"
+                    width = 54
+                    height = 54
+                    shrink = 0
+                    radius = 14
+                    gap = 0
+                    background = پیوسته ? "#e0f2fe" : "#f1f5f9"
+                    span:
+                        font size = 18
+                        font weight = 800
+                        color = پیوسته ? "#0369a1" : "#334155"
+                        text align = "center"
+                        content = ارقامفارسی(str.FromInt(روزتقویم.day as i64))
+                    end
+                    span:
+                        font size = 11
+                        color = پیوسته ? "#0369a1" : "#64748b"
+                        text align = "center"
+                        content = calendar.JalaliMonthNameFa(روزتقویم.month)
+                    end
+                end
+                box:
+                    layout = "column"
+                    gap = 3
+                    grow = 1
+                    box:
+                        layout = "row"
+                        align = "center"
+                        gap = 6
+                        wrap = true
+                        span:
+                            font size = 14
+                            font weight = 700
+                            color = "#0f172a"
+                            content = ت.نام
+                        end
+                        if پیوسته:
+                            box:
+                                padding = 2, 8
+                                radius = 99
+                                background = "#e0f2fe"
+                                color = "#0369a1"
+                                font size = 11
+                                font weight = 600
+                                shrink = 0
+                                content = "سرویس دورهای"
+                            end
+                        end
+                    end
+                    span:
+                        font size = 12
+                        color = "#64748b"
+                        content = تاریخکامل(ت.روز) + " • " + عددنمایش(ت.کیلومتر) + " کیلومتر"
+                    end
+                    if ت.هزینه > 0:
+                        span:
+                            font size = 12
+                            font weight = 600
+                            color = "#0f172a"
+                            content = "هزینه: " + عددنمایش(ت.هزینه) + " تومان"
+                        end
+                    else:
+                        span:
+                            font size = 11
+                            color = "#94a3b8"
+                            content = "بدون هزینه ثبتشده"
+                        end
+                    end
+                    if ت.یادداشت.Len() > 0:
+                        span:
+                            font size = 12
+                            color = "#475569"
+                            content = ت.یادداشت
+                        end
+                    end
+                end
+                if حذفتعمیر != شناسه:
+                    button:
+                        padding = 7, 9
+                        radius = 10
+                        border = 1, "solid", "#fecaca"
+                        background = "#fff5f5"
+                        color = "#b91c1c"
+                        font size = 13
+                        cursor = "pointer"
+                        hover background = "#fee2e2"
+                        shrink = 0
+                        aria label = "حذف تعمیر"
+                        click = (): درخواستحذفتعمیر(شناسه) end
+                        content = "🗑"
+                    end
+                end
+            end
+            if حذفتعمیر == شناسه:
+                box:
+                    layout = "row"
+                    align = "center"
+                    gap = 8
+                    wrap = true
+                    background = "#fef2f2"
+                    padding = 8, 10
+                    radius = 10
+                    span:
+                        grow = 1
+                        font size = 12
+                        color = "#b91c1c"
+                        content = "این مورد از تاریخچه حذف شود؟"
+                    end
+                    button:
+                        padding = 6, 12
+                        radius = 9
+                        border = 0
+                        background = "#dc2626"
+                        color = "#ffffff"
+                        font size = 12
+                        font weight = 600
+                        cursor = "pointer"
+                        click = (): حذفنهاییتعمیر(شناسه) end
+                        content = "بله، حذف کن"
+                    end
+                    button:
+                        padding = 6, 12
+                        radius = 9
+                        border = 1, "solid", "#fecaca"
+                        background = "#ffffff"
+                        color = "#334155"
+                        font size = 12
+                        cursor = "pointer"
+                        click = لغوحذف
+                        content = "انصراف"
+                    end
+                end
+            end
+        end
+    end
+end
+
+component دکمهآیکون(آیکون: str):
+    button:
+        click = (): ورودیآیکون = آیکون end
+        content = آیکون
+        width = 40
+        height = 40
+        padding = 0
+        radius = 11
+        font size = 18
+        cursor = "pointer"
+        border width = (ورودیآیکون == آیکون) ? 2 : 1
+        border style = "solid"
+        border color = (ورودیآیکون == آیکون) ? "#2563eb" : "#e2e8f0"
+        background = (ورودیآیکون == آیکون) ? "#dbeafe" : "#f8fafc"
+    end
+end
+
+component پنجرهسرویس:
+    box:
+        position = "fixed"
+        top = 0
+        start = 0
+        end = 0
+        bottom = 0
+        layer = 60
+        background = "#0f172abf"
+        overflow y = "auto"
+        padding = 16
+        box:
+            layout = "column"
+            gap = 14
+            max width = 560
+            margin = 20, "auto"
+            padding = 20
+            radius = 22
+            background = "#ffffff"
+            shadow = 0, 24, 60, "#0f172a55"
+            box:
+                layout = "row"
+                justify = "between"
+                align = "center"
+                gap = 8
+                heading:
+                    size = 2
+                    margin = 0
+                    font size = 18
+                    color = "#0f172a"
+                    content = (ویرایششناسه == 0) ? "افزودن سرویس دورهای" : "ویرایش سرویس دورهای"
+                end
+                button:
+                    padding = 4, 10
+                    radius = 9
+                    border = 0
+                    background = "#f1f5f9"
+                    color = "#475569"
+                    font size = 15
+                    cursor = "pointer"
+                    hover background = "#e2e8f0"
+                    aria label = "بستن"
+                    click = بستنفرمسرویس
+                    content = "✕"
+                end
+            end
+            box:
+                layout = "column"
+                gap = 5
+                span:
+                    font size = 12
+                    font weight = 600
+                    color = "#475569"
+                    content = "عنوان سرویس"
+                end
+                input:
+                    type = "text"
+                    bind = ورودیعنوان
+                    placeholder = "مثلاً تعویض روغن موتور"
+                    padding = 10, 12
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    font size = 14
+                    background = "#ffffff"
+                    color = "#0f172a"
+                end
+            end
+            box:
+                layout = "column"
+                gap = 6
+                span:
+                    font size = 12
+                    font weight = 600
+                    color = "#475569"
+                    content = "آیکون"
+                end
+                box:
+                    layout = "row"
+                    align = "center"
+                    gap = 6
+                    wrap = true
+                    دکمهآیکون:
+                        آیکون = "🛢️"
+                    end
+                    دکمهآیکون:
+                        آیکون = "🌀"
+                    end
+                    دکمهآیکون:
+                        آیکون = "⚡"
+                    end
+                    دکمهآیکون:
+                        آیکون = "🛞"
+                    end
+                    دکمهآیکون:
+                        آیکون = "💧"
+                    end
+                    دکمهآیکون:
+                        آیکون = "⚙️"
+                    end
+                    دکمهآیکون:
+                        آیکون = "🔋"
+                    end
+                    دکمهآیکون:
+                        آیکون = "❄️"
+                    end
+                    input:
+                        type = "text"
+                        bind = ورودیآیکون
+                        width = 64
+                        text align = "center"
+                        font size = 18
+                        padding = 6
+                        radius = 11
+                        border = 1, "solid", "#cbd5e1"
+                        background = "#ffffff"
+                        color = "#0f172a"
+                        aria label = "آیکون دلخواه"
+                    end
+                end
+            end
+            box:
+                layout = "row"
+                gap = 10
+                wrap = true
+                box:
+                    layout = "column"
+                    gap = 5
+                    grow = 1
+                    basis = 180
+                    span:
+                        font size = 12
+                        font weight = 600
+                        color = "#475569"
+                        content = "هر چند کیلومتر؟"
+                    end
+                    input:
+                        type = "text"
+                        bind = ورودیهرکیلومتر
+                        placeholder = "مثلاً 5000"
+                        padding = 10, 12
+                        radius = 11
+                        border = 1, "solid", "#cbd5e1"
+                        font size = 14
+                        background = "#ffffff"
+                        color = "#0f172a"
+                    end
+                end
+                box:
+                    layout = "column"
+                    gap = 5
+                    grow = 1
+                    basis = 180
+                    span:
+                        font size = 12
+                        font weight = 600
+                        color = "#475569"
+                        content = "هر چند ماه؟"
+                    end
+                    input:
+                        type = "text"
+                        bind = ورودیهرماه
+                        placeholder = "مثلاً 6"
+                        padding = 10, 12
+                        radius = 11
+                        border = 1, "solid", "#cbd5e1"
+                        font size = 14
+                        background = "#ffffff"
+                        color = "#0f172a"
+                    end
+                end
+            end
+            span:
+                font size = 11
+                color = "#94a3b8"
+                content = "هر کدام را نمیخواهید خالی بگذارید؛ حداقل یکی از دو فاصله لازم است."
+            end
+            box:
+                layout = "row"
+                gap = 10
+                wrap = true
+                box:
+                    layout = "column"
+                    gap = 5
+                    grow = 1
+                    basis = 180
+                    span:
+                        font size = 12
+                        font weight = 600
+                        color = "#475569"
+                        content = "کیلومتر آخرین سرویس"
+                    end
+                    input:
+                        type = "text"
+                        bind = ورودیآخرکیلومتر
+                        padding = 10, 12
+                        radius = 11
+                        border = 1, "solid", "#cbd5e1"
+                        font size = 14
+                        background = "#ffffff"
+                        color = "#0f172a"
+                    end
+                end
+                box:
+                    layout = "column"
+                    gap = 5
+                    grow = 1
+                    basis = 180
+                    span:
+                        font size = 12
+                        font weight = 600
+                        color = "#475569"
+                        content = "تاریخ آخرین سرویس (۱۴۰۵/۱۰/۰۵)"
+                    end
+                    input:
+                        type = "text"
+                        bind = ورودیآخرتاریخ
+                        padding = 10, 12
+                        radius = 11
+                        border = 1, "solid", "#cbd5e1"
+                        font size = 14
+                        background = "#ffffff"
+                        color = "#0f172a"
+                    end
+                end
+            end
+            if خطایسرویس.Len() > 0:
+                box:
+                    padding = 9, 12
+                    radius = 11
+                    background = "#fef2f2"
+                    border = 1, "solid", "#fecaca"
+                    color = "#b91c1c"
+                    font size = 13
+                    content = "⚠️ " + خطایسرویس
+                end
+            end
+            box:
+                layout = "row"
+                justify = "end"
+                gap = 8
+                wrap = true
+                button:
+                    padding = 10, 16
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    background = "#ffffff"
+                    color = "#334155"
+                    font size = 13
+                    font weight = 600
+                    cursor = "pointer"
+                    hover background = "#f1f5f9"
+                    click = بستنفرمسرویس
+                    content = "انصراف"
+                end
+                button:
+                    padding = 10, 18
+                    radius = 11
+                    border = 0
+                    background = "#1d4ed8"
+                    color = "#ffffff"
+                    font size = 13
+                    font weight = 700
+                    cursor = "pointer"
+                    hover background = "#1e40af"
+                    click = ثبتفرمسرویس
+                    content = (ویرایششناسه == 0) ? "افزودن سرویس" : "ذخیره تغییرات"
+                end
+            end
+        end
+    end
+end
+
+component پنجرهتعمیر:
+    box:
+        position = "fixed"
+        top = 0
+        start = 0
+        end = 0
+        bottom = 0
+        layer = 70
+        background = "#0f172abf"
+        overflow y = "auto"
+        padding = 16
+        box:
+            layout = "column"
+            gap = 14
+            max width = 580
+            margin = 20, "auto"
+            padding = 20
+            radius = 22
+            background = "#ffffff"
+            shadow = 0, 24, 60, "#0f172a55"
+            box:
+                layout = "row"
+                justify = "between"
+                align = "center"
+                gap = 8
+                heading:
+                    size = 2
+                    margin = 0
+                    font size = 18
+                    color = "#0f172a"
+                    content = (سرویسمربوط != 0) ? "ثبت سرویس انجامشده" : "ثبت تعمیر جدید"
+                end
+                button:
+                    padding = 4, 10
+                    radius = 9
+                    border = 0
+                    background = "#f1f5f9"
+                    color = "#475569"
+                    font size = 15
+                    cursor = "pointer"
+                    hover background = "#e2e8f0"
+                    aria label = "بستن"
+                    click = بستنفرمتعمیر
+                    content = "✕"
+                end
+            end
+            if سرویسمربوط != 0:
+                box:
+                    padding = 9, 12
+                    radius = 11
+                    background = "#eff6ff"
+                    border = 1, "solid", "#bfdbfe"
+                    color = "#1e40af"
+                    font size = 12
+                    content = "با ثبت این مورد، آخرین سرویس «" + نامسرویس(سرویسمربوط) + "» بهروز میشود و شمارش بعدی از همین نقطه شروع میشود."
+                end
+            end
+            box:
+                layout = "column"
+                gap = 5
+                span:
+                    font size = 12
+                    font weight = 600
+                    color = "#475569"
+                    content = "مربوط به سرویس دورهای"
+                end
+                select:
+                    id = "log-service"
+                    padding = 10, 12
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    font size = 14
+                    background = "#ffffff"
+                    color = "#0f172a"
+                    change = (v: str): تغییرسرویستعمیر(v) end
+                    option:
+                        value = ""
+                        content = "— تعمیر عمومی (بدون ارتباط با سرویس دورهای) —"
+                    end
+                    each ش in سرویسهایمرتب():
+                        option:
+                            key = ش
+                            value = str.FromInt(ش as i64)
+                            selected = (ش == سرویسمربوط)
+                            content = برچسبسرویس(ش)
+                        end
+                    end
+                end
+            end
+            box:
+                layout = "column"
+                gap = 5
+                span:
+                    font size = 12
+                    font weight = 600
+                    color = "#475569"
+                    content = "عنوان"
+                end
+                input:
+                    type = "text"
+                    bind = عنوانتعمیر
+                    placeholder = "مثلاً تعویض لنت ترمز جلو"
+                    padding = 10, 12
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    font size = 14
+                    background = "#ffffff"
+                    color = "#0f172a"
+                end
+            end
+            box:
+                layout = "row"
+                gap = 10
+                wrap = true
+                box:
+                    layout = "column"
+                    gap = 5
+                    grow = 1
+                    basis = 170
+                    span:
+                        font size = 12
+                        font weight = 600
+                        color = "#475569"
+                        content = "تاریخ (۱۴۰۵/۱۰/۰۵)"
+                    end
+                    input:
+                        type = "text"
+                        bind = تاریختعمیر
+                        padding = 10, 12
+                        radius = 11
+                        border = 1, "solid", "#cbd5e1"
+                        font size = 14
+                        background = "#ffffff"
+                        color = "#0f172a"
+                    end
+                end
+                box:
+                    layout = "column"
+                    gap = 5
+                    grow = 1
+                    basis = 170
+                    span:
+                        font size = 12
+                        font weight = 600
+                        color = "#475569"
+                        content = "کیلومتر خودرو"
+                    end
+                    input:
+                        type = "text"
+                        bind = کیلومترتعمیر
+                        padding = 10, 12
+                        radius = 11
+                        border = 1, "solid", "#cbd5e1"
+                        font size = 14
+                        background = "#ffffff"
+                        color = "#0f172a"
+                    end
+                end
+            end
+            box:
+                layout = "column"
+                gap = 5
+                span:
+                    font size = 12
+                    font weight = 600
+                    color = "#475569"
+                    content = "هزینه (تومان) — اختیاری"
+                end
+                input:
+                    type = "text"
+                    bind = هزینهتعمیر
+                    placeholder = "مثلاً 850000"
+                    padding = 10, 12
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    font size = 14
+                    background = "#ffffff"
+                    color = "#0f172a"
+                end
+            end
+            box:
+                layout = "column"
+                gap = 5
+                span:
+                    font size = 12
+                    font weight = 600
+                    color = "#475569"
+                    content = "توضیحات — اختیاری"
+                end
+                input:
+                    type = "textarea"
+                    bind = یادداشتتعمیر
+                    placeholder = "قطعه، تعمیرگاه، نکته مهم..."
+                    padding = 10, 12
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    font size = 14
+                    background = "#ffffff"
+                    color = "#0f172a"
+                    min height = 74
+                end
+            end
+            if خطایتعمیر.Len() > 0:
+                box:
+                    padding = 9, 12
+                    radius = 11
+                    background = "#fef2f2"
+                    border = 1, "solid", "#fecaca"
+                    color = "#b91c1c"
+                    font size = 13
+                    content = "⚠️ " + خطایتعمیر
+                end
+            end
+            box:
+                layout = "row"
+                justify = "end"
+                gap = 8
+                wrap = true
+                button:
+                    padding = 10, 16
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    background = "#ffffff"
+                    color = "#334155"
+                    font size = 13
+                    font weight = 600
+                    cursor = "pointer"
+                    hover background = "#f1f5f9"
+                    click = بستنفرمتعمیر
+                    content = "انصراف"
+                end
+                button:
+                    padding = 10, 18
+                    radius = 11
+                    border = 0
+                    background = "#1d4ed8"
+                    color = "#ffffff"
+                    font size = 13
+                    font weight = 700
+                    cursor = "pointer"
+                    hover background = "#1e40af"
+                    click = ثبتفرمتعمیر
+                    content = "ثبت در تاریخچه"
+                end
+            end
+        end
+    end
+end
+
+component سرصفحه:
+    box:
+        layout = "column"
+        gap = 16
+        padding = 22
+        radius = 24
+        background = linear(135deg, #0f172a, #1e3a8a)
+        color = "#ffffff"
+        shadow = 0, 14, 34, "#1e3a8a40"
+        box:
+            layout = "row"
+            justify = "between"
+            align = "center"
+            gap = 12
+            wrap = true
+            box:
+                layout = "row"
+                align = "center"
+                gap = 12
+                box:
+                    layout = "row"
+                    align = "center"
+                    justify = "center"
+                    width = 54
+                    height = 54
+                    radius = 16
+                    background = "#ffffff26"
+                    font size = 28
+                    shrink = 0
+                    content = "🚘"
+                end
+                box:
+                    layout = "column"
+                    gap = 3
+                    heading:
+                        size = 1
+                        margin = 0
+                        font size = 24
+                        font weight = 800
+                        color = "#ffffff"
+                        content = "یادآور سرویس خودرو"
+                    end
+                    paragraph:
+                        margin = 0
+                        font size = 13
+                        color = "#dbeafe"
+                        content = "سرویسهای دورهای و تعمیرات خودرو را بر اساس کارکرد و زمان پیگیری کنید."
+                    end
+                end
+            end
+            box:
+                layout = "row"
+                align = "center"
+                gap = 6
+                padding = 7, 14
+                radius = 99
+                background = "#ffffff1f"
+                border = 1, "solid", "#ffffff33"
+                font size = 13
+                shrink = 0
+                content = "📅 " + تاریخکامل(امروز)
+            end
+        end
+        box:
+            layout = "column"
+            gap = 10
+            padding = 14
+            radius = 18
+            background = "#ffffff14"
+            border = 1, "solid", "#ffffff26"
+            box:
+                layout = "row"
+                align = "end"
+                gap = 10
+                wrap = true
+                box:
+                    layout = "column"
+                    gap = 5
+                    grow = 1
+                    basis = 190
+                    span:
+                        font size = 12
+                        color = "#dbeafe"
+                        content = "نام خودرو"
+                    end
+                    input:
+                        type = "text"
+                        bind = پیشنویسنام
+                        placeholder = "مثلاً پژو ۲۰۶"
+                        padding = 9, 12
+                        radius = 11
+                        border = 0
+                        background = "#ffffff"
+                        color = "#0f172a"
+                        font size = 14
+                    end
+                end
+                box:
+                    layout = "column"
+                    gap = 5
+                    grow = 1
+                    basis = 190
+                    span:
+                        font size = 12
+                        color = "#dbeafe"
+                        content = "کارکرد فعلی (کیلومتر)"
+                    end
+                    input:
+                        type = "text"
+                        bind = پیشنویسکارکرد
+                        placeholder = "مثلاً 45000"
+                        padding = 9, 12
+                        radius = 11
+                        border = 0
+                        background = "#ffffff"
+                        color = "#0f172a"
+                        font size = 14
+                    end
+                end
+                button:
+                    padding = 10, 16
+                    radius = 11
+                    border = 0
+                    background = "#38bdf8"
+                    color = "#082f49"
+                    font size = 13
+                    font weight = 700
+                    cursor = "pointer"
+                    hover background = "#7dd3fc"
+                    shrink = 0
+                    click = ذخیرهمشخصاتخودرو
+                    content = "ذخیره مشخصات"
+                end
+            end
+            if پیامخودرو.Len() > 0:
+                span:
+                    font size = 12
+                    color = پیامخودروخوب ? "#86efac" : "#fca5a5"
+                    content = پیامخودرو
+                end
+            end
+        end
+    end
+end
+
+// ---------- صفحه اصلی ----------
+page:
+    title = "یادآور سرویس خودرو"
+    lang = "persian"
+    dir = "rtl"
+    font = "Vazirmatn", "Tahoma", "sans"
+    head link:
+        rel = "stylesheet"
+        url = "https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
+    end
+    head link:
+        rel = "icon"
+        url = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='90'%3E🚗%3C/text%3E%3C/svg%3E"
+    end
+    box:
+        min height = 100vh
+        background = "#eef2f7"
+        color = "#0f172a"
+        font size = 14
+        padding = 0, 0, 48, 0
+        box:
+            layout = "column"
+            gap = 18
+            width = 100%
+            max width = 1040
+            margin = 0, "auto"
+            padding = 18, 16
+            سرصفحه: end
+            // ---------- آمار کلی ----------
+            box:
+                layout = "grid"
+                columns = repeat(fill, minmax(220px, 1fr))
+                gap = 12
+                کارتآمار:
+                    آیکون = "⛔"
+                    مقدار = عددنمایش(تعدادوضعیت(2))
+                    برچسب = "گذشته از موعد"
+                    رنگ = "red"
+                end
+                کارتآمار:
+                    آیکون = "⚠️"
+                    مقدار = عددنمایش(تعدادوضعیت(1))
+                    برچسب = "نزدیک به موعد"
+                    رنگ = "amber"
+                end
+                کارتآمار:
+                    آیکون = "✅"
+                    مقدار = عددنمایش(تعدادوضعیت(0))
+                    برچسب = "در وضعیت خوب"
+                    رنگ = "green"
+                end
+                کارتآمار:
+                    آیکون = "💰"
+                    مقدار = عددنمایش(جمعکلهزینهها())
+                    برچسب = "جمع هزینه تعمیرات (تومان)"
+                    رنگ = "sky"
+                end
+            end
+            // ---------- بخش سرویس‌های دوره‌ای ----------
+            box:
+                layout = "row"
+                justify = "between"
+                align = "center"
+                gap = 10
+                wrap = true
+                box:
+                    layout = "column"
+                    gap = 2
+                    heading:
+                        size = 2
+                        margin = 0
+                        font size = 18
+                        color = "#0f172a"
+                        content = "سرویسهای دورهای"
+                    end
+                    paragraph:
+                        margin = 0
+                        font size = 12
+                        color = "#64748b"
+                        content = "بر اساس کارکرد و زمان؛ موارد فوریتر بالاتر نمایش داده میشوند."
+                    end
+                end
+                button:
+                    padding = 10, 16
+                    radius = 12
+                    border = 0
+                    background = "#1d4ed8"
+                    color = "#ffffff"
+                    font size = 13
+                    font weight = 700
+                    cursor = "pointer"
+                    hover background = "#1e40af"
+                    click = بازکردنافزودنسرویس
+                    content = "+ افزودن سرویس"
+                end
+            end
+            if سرویسها.Len() == 0:
+                box:
+                    layout = "column"
+                    align = "center"
+                    gap = 10
+                    padding = 30, 18
+                    radius = 20
+                    background = "#ffffff"
+                    border width = 2
+                    border style = "dashed"
+                    border color = "#cbd5e1"
+                    span:
+                        font size = 34
+                        content = "🧰"
+                    end
+                    span:
+                        font size = 15
+                        font weight = 700
+                        color = "#0f172a"
+                        content = "هنوز سرویس دورهای تعریف نکردهاید"
+                    end
+                    span:
+                        font size = 13
+                        color = "#64748b"
+                        text align = "center"
+                        content = "میتوانید سرویسهای رایج خودرو را یکجا اضافه کنید یا سرویس دلخواه خودتان را بسازید."
+                    end
+                    span:
+                        font size = 12
+                        color = "#b45309"
+                        text align = "center"
+                        content = "پیشنهاد: ابتدا نام و کارکرد فعلی خودرو را در بالای صفحه ثبت کنید، بعد سرویسها را اضافه کنید."
+                    end
+                    box:
+                        layout = "row"
+                        justify = "center"
+                        align = "center"
+                        gap = 8
+                        wrap = true
+                        button:
+                            padding = 10, 16
+                            radius = 11
+                            border = 0
+                            background = "#1d4ed8"
+                            color = "#ffffff"
+                            font size = 13
+                            font weight = 700
+                            cursor = "pointer"
+                            hover background = "#1e40af"
+                            click = افزودنالگوها
+                            content = "افزودن سرویسهای رایج"
+                        end
+                        button:
+                            padding = 10, 16
+                            radius = 11
+                            border = 1, "solid", "#cbd5e1"
+                            background = "#ffffff"
+                            color = "#334155"
+                            font size = 13
+                            font weight = 600
+                            cursor = "pointer"
+                            hover background = "#f1f5f9"
+                            click = بازکردنافزودنسرویس
+                            content = "افزودن سرویس دلخواه"
+                        end
+                    end
+                end
+            else:
+                box:
+                    layout = "grid"
+                    columns = repeat(fill, minmax(290px, 1fr))
+                    gap = 14
+                    each ش in سرویسهایمرتب():
+                        کارتسرویس:
+                            key = ش
+                            شناسه = ش
+                        end
+                    end
+                end
+            end
+            // ---------- بخش تاریخچه ----------
+            box:
+                layout = "row"
+                justify = "between"
+                align = "center"
+                gap = 10
+                wrap = true
+                box:
+                    layout = "column"
+                    gap = 2
+                    heading:
+                        size = 2
+                        margin = 0
+                        font size = 18
+                        color = "#0f172a"
+                        content = "تاریخچه سرویسها و تعمیرات"
+                    end
+                    paragraph:
+                        margin = 0
+                        font size = 12
+                        color = "#64748b"
+                        content = عددنمایش(تعمیرها.Len() as i64) + " مورد ثبت شده"
+                    end
+                end
+                button:
+                    padding = 10, 16
+                    radius = 12
+                    border = 1, "solid", "#cbd5e1"
+                    background = "#ffffff"
+                    color = "#0f172a"
+                    font size = 13
+                    font weight = 700
+                    cursor = "pointer"
+                    hover background = "#f8fafc"
+                    click = بازکردنتعمیرجدید
+                    content = "+ ثبت تعمیر جدید"
+                end
+            end
+            if تعمیرها.Len() == 0:
+                box:
+                    layout = "column"
+                    align = "center"
+                    gap = 6
+                    padding = 24, 18
+                    radius = 18
+                    background = "#ffffff"
+                    border = 1, "solid", "#e2e8f0"
+                    span:
+                        font size = 28
+                        content = "📋"
+                    end
+                    span:
+                        font size = 14
+                        font weight = 700
+                        color = "#0f172a"
+                        content = "هنوز سرویس یا تعمیری ثبت نشده است"
+                    end
+                    span:
+                        font size = 12
+                        color = "#64748b"
+                        text align = "center"
+                        content = "روی هر سرویس دکمهٔ «انجام شد» را بزنید یا با دکمهٔ «ثبت تعمیر جدید» اولین مورد را ثبت کنید."
+                    end
+                end
+            else:
+                box:
+                    layout = "column"
+                    gap = 10
+                    each ش in تعمیرهایمرتب():
+                        کارتتعمیر:
+                            key = ش
+                            شناسه = ش
+                        end
+                    end
+                end
+            end
+            // ---------- پانویس ----------
+            paragraph:
+                margin = 6, 0, 0, 0
+                font size = 12
+                color = "#64748b"
+                text align = "center"
+                content = "تمام اطلاعات فقط در همین مرورگر (حافظه محلی) ذخیره میشود و به جایی ارسال نمیشود."
+            end
+        end
+        if فرمسرویس:
+            پنجرهسرویس: end
+        end
+        if فرمتعمیر:
+            پنجرهتعمیر: end
+        end
+    end
+end
