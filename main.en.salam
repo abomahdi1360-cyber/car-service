@@ -1,6 +1,7 @@
 // یادآور سرویس خودرو — سرویس‌های دوره‌ای و تعمیرات را بر اساس کارکرد و زمان پیگیری می‌کند
 import calendar
 import dom
+import gui.window
 import str
 
 // ---------- وضعیت برنامه و متغیرهای سراسری ----------
@@ -75,8 +76,57 @@ struct خودروالگو:
 end
 
 // ---------- ذخیره‌سازی و بازخوانی ----------
+// ---------- انبار داده: وب localStorage، اندروید/بومی وضعیت ذخیره‌شده ----------
+func انبارشماره(کلید: str): int:
+    if کلید == "carapp.name":
+        ret 0
+    end
+    if کلید == "carapp.km":
+        ret 1
+    end
+    if کلید == "carapp.services":
+        ret 2
+    end
+    if کلید == "carapp.logs":
+        ret 3
+    end
+    ret 0
+end
+
+@leak "دادهٔ ذخیره‌شده تا پایان اجرا می‌ماند"
+func انبارخوان(کلید: str): str:
+    if SALAM_UI_WEB:
+        ret dom.StoreGetStr(کلید)
+    end
+    بخشها := str.Split(window.SavedState(), "\n␞\n")
+    شماره := انبارشماره(کلید)
+    if شماره >= 0 and شماره < بخشها.Len():
+        ret بخشها.Get(شماره)
+    end
+    ret ""
+end
+
+@leak "دادهٔ ذخیره‌شده تا پایان اجرا می‌ماند"
+func انبارنویس(کلید: str, مقدار: str):
+    if SALAM_UI_WEB:
+        dom.StoreSetStr(کلید, مقدار)
+        ret
+    end
+    بخشها := str.Split(window.SavedState(), "\n␞\n")
+    mut نو := Vector {} as Vector<str>
+    repeat 4 in ن:
+        if ن < بخشها.Len():
+            نو.Push(بخشها.Get(ن))
+        else:
+            نو.Push("")
+        end
+    end
+    نو.Set(انبارشماره(کلید), مقدار)
+    window.SetSavedState(نو.Get(0) + "\n␞\n" + نو.Get(1) + "\n␞\n" + نو.Get(2) + "\n␞\n" + نو.Get(3))
+end
+
 func بارگذارینام(): str:
-    خام := dom.StoreGetStr("carapp.name")
+    خام := انبارخوان("carapp.name")
     if خام.Len() == 0:
         ret "خودرو من"
     end
@@ -84,7 +134,7 @@ func بارگذارینام(): str:
 end
 
 func بارگذاریکارکرد(): i64:
-    خام := dom.StoreGetStr("carapp.km")
+    خام := انبارخوان("carapp.km")
     if خام.Len() == 0:
         ret 0
     end
@@ -99,7 +149,7 @@ end
 @leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
 func بارگذاریسرویسها(): Vector<سرویس>:
     mut خروجی := Vector {} as Vector<سرویس>
-    خام := dom.StoreGetStr("carapp.services")
+    خام := انبارخوان("carapp.services")
     if خام.Len() == 0:
         ret خروجی
     end
@@ -138,7 +188,7 @@ end
 @leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
 func بارگذاریتعمیرها(): Vector<تعمیر>:
     mut خروجی := Vector {} as Vector<تعمیر>
-    خام := dom.StoreGetStr("carapp.logs")
+    خام := انبارخوان("carapp.logs")
     if خام.Len() == 0:
         ret خروجی
     end
@@ -175,8 +225,8 @@ func بارگذاریتعمیرها(): Vector<تعمیر>:
 end
 
 func ذخیرهمشخصات():
-    dom.StoreSetStr("carapp.name", پاکسازی(نامخودرو))
-    dom.StoreSetStr("carapp.km", str.FromInt(کارکردفعلی))
+    انبارنویس("carapp.name", پاکسازی(نامخودرو))
+    انبارنویس("carapp.km", str.FromInt(کارکردفعلی))
 end
 
 func ذخیرهسرویسها():
@@ -184,7 +234,7 @@ func ذخیرهسرویسها():
     each س in سرویسها:
         خروجی += str.FromInt(س.شناسه as i64) + "|" + پاکسازی(س.آیکون) + "|" + پاکسازی(س.نام) + "|" + str.FromInt(س.هرکیلومتر) + "|" + str.FromInt(س.هرماه) + "|" + str.FromInt(س.آخرکیلومتر) + "|" + str.FromInt(س.آخرتاریخ) + "\n"
     end
-    dom.StoreSetStr("carapp.services", خروجی)
+    انبارنویس("carapp.services", خروجی)
 end
 
 func ذخیرهتعمیرها():
@@ -192,7 +242,7 @@ func ذخیرهتعمیرها():
     each ت in تعمیرها:
         خروجی += str.FromInt(ت.شناسه as i64) + "|" + پاکسازی(ت.نام) + "|" + str.FromInt(ت.روز) + "|" + str.FromInt(ت.کیلومتر) + "|" + str.FromInt(ت.هزینه) + "|" + پاکسازی(ت.یادداشت) + "|" + str.FromInt(ت.سرویسمربوط as i64) + "\n"
     end
-    dom.StoreSetStr("carapp.logs", خروجی)
+    انبارنویس("carapp.logs", خروجی)
 end
 
 // ---------- کمک‌تابع‌های متن و عدد ----------
@@ -492,14 +542,16 @@ end
 
 @leak "عنوان صفحه تا پایان اجرا می‌ماند"
 func بهروزرسانیعنوان():
-    عقب := تعدادوضعیت(2)
-    نزدیک := تعدادوضعیت(1)
-    if عقب > 0:
-        dom.SetTitle("⛔ " + عددنمایش(عقب as i64) + " سرویس عقب‌افتاده | یادآور سرویس خودرو")
-    else نزدیک > 0:
-        dom.SetTitle("⚠️ " + عددنمایش(نزدیک as i64) + " سرویس نزدیک به موعد | یادآور سرویس خودرو")
-    else:
-        dom.SetTitle("یادآور سرویس خودرو")
+    if SALAM_UI_WEB:
+        عقب := تعدادوضعیت(2)
+        نزدیک := تعدادوضعیت(1)
+        if عقب > 0:
+            dom.SetTitle("⛔ " + عددنمایش(عقب as i64) + " سرویس عقب‌افتاده | یادآور سرویس خودرو")
+        else نزدیک > 0:
+            dom.SetTitle("⚠️ " + عددنمایش(نزدیک as i64) + " سرویس نزدیک به موعد | یادآور سرویس خودرو")
+        else:
+            dom.SetTitle("یادآور سرویس خودرو")
+        end
     end
 end
 
@@ -720,22 +772,6 @@ pure func زمینهالگو(رنگ: str): str:
         ret "#e0f2fe"
     end
     ret "#f1f5f9"
-end
-
-pure func رنگالگو(رنگ: str): str:
-    if رنگ == "red":
-        ret "#b91c1c"
-    end
-    if رنگ == "amber":
-        ret "#b45309"
-    end
-    if رنگ == "green":
-        ret "#047857"
-    end
-    if رنگ == "sky":
-        ret "#0369a1"
-    end
-    ret "#475569"
 end
 
 // ---------- مشخصات خودرو ----------
@@ -2722,13 +2758,15 @@ page:
     lang = "persian"
     dir = "rtl"
     font = "Vazirmatn", "Tahoma", "sans"
-    head link:
-        rel = "stylesheet"
-        url = "https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
-    end
-    head link:
-        rel = "icon"
-        url = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='90'%3E🚗%3C/text%3E%3C/svg%3E"
+    if SALAM_UI_WEB:
+        head link:
+            rel = "stylesheet"
+            url = "https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
+        end
+        head link:
+            rel = "icon"
+            url = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Ctext%20y='.9em'%20font-size='90'%3E🚗%3C/text%3E%3C/svg%3E"
+        end
     end
     box:
         min height = 100vh
