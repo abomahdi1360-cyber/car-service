@@ -33,5 +33,9 @@ s = re.sub(r'لینیار\(', 'linear(', s)
 s = s.replace('تراز = "پایان"', 'تراز = "انتها"')
 s = re.sub(r'^[ \t]*تراز = "آغاز"\n', '', s, flags=re.M)
 
+# 6) enum member names the machine translation rewrites for LOCATION_STATE:
+#    Ready is translated as the page keyword ("آماده است") instead of the member.
+s = s.replace('دستگاه.وضعیت مکان.آماده است', 'دستگاه.وضعیت مکان.آماده')
+
 open(dst, 'w', encoding='utf-8').write(s)
 print('postfix applied ->', dst)

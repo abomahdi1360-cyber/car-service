@@ -2,6 +2,7 @@
 import calendar
 import dom
 import gui.device
+import gui.ui
 import os
 import str
 
@@ -56,6 +57,18 @@ mut فرمیادآوری := false
 mut پیامیادآوری := ""
 mut پیامیادآوریخوب := false
 mut آمادهیادآوری := آمادهسازییادآوری()
+mut رضایتمکان := بارگذاریرضایتمکان()
+mut فرماجازهمکان := رضایتمکان.Len() == 0
+mut فرممکان := false
+mut مکانعرض := "0"
+mut مکانطول := "0"
+mut دقتمکان := "0"
+mut مکانآماده := false
+mut وضعیتمکان := 0
+mut پیاممکان := ""
+mut پیاممکانخوب := false
+mut شمارپایش := 0
+mut آمادهمکان := آمادهسازیمکان()
 
 // ---------- گونه‌ها ----------
 struct سرویس:
@@ -127,6 +140,9 @@ func انبارشماره(کلید: str): int:
     if کلید == "carapp.notified":
         ret 7
     end
+    if کلید == "carapp.locperm":
+        ret 8
+    end
     ret 0
 end
 
@@ -168,7 +184,7 @@ func انبارنویس(کلید: str, مقدار: str):
         بخشها = str.Split(خام, "\n␞\n")
     end
     mut نو := Vector {} as Vector<str>
-    repeat 8 in ن:
+    repeat 9 in ن:
         if ن < بخشها.Len():
             نو.Push(بخشها.Get(ن))
         else:
@@ -177,7 +193,7 @@ func انبارنویس(کلید: str, مقدار: str):
     end
     نو.Set(انبارشماره(کلید), مقدار)
     mut متن := ""
-    repeat 8 in ن:
+    repeat 9 in ن:
         if ن > 0:
             متن += "\n␞\n"
         end
@@ -725,6 +741,214 @@ end
 func آمادهسازییادآوری(): int:
     بروزرسانییادآوریها()
     ret 0
+end
+
+// ---------- نقشه و موقعیت مکانی (با اجازهٔ کاربر) ----------
+func بارگذاریرضایتمکان(): str:
+    ret انبارخوان("carapp.locperm")
+end
+
+func حالتمجوزمکان(): int:
+    st := device.CheckPermission(device.Permission.Location)
+    if st == device.PermissionState.Granted:
+        ret 1
+    end
+    if st == device.PermissionState.Denied:
+        ret 2
+    end
+    ret 0
+end
+
+@leak "وضعیت موقعیت مکانی تا پایان اجرا زنده می‌ماند"
+func بررسیوضعیتمکان():
+    s := device.LocationStatus()
+    if s == device.LocationState.Ready:
+        l := device.LastLocation()
+        مکانعرض = str.FromFloat(l.latitude)
+        مکانطول = str.FromFloat(l.longitude)
+        دقتمکان = str.FromInt(l.accuracy as i64)
+        مکانآماده = true
+        وضعیتمکان = 2
+        ret
+    end
+    if s == device.LocationState.Failed:
+        مکانآماده = false
+        وضعیتمکان = 3
+        ret
+    end
+    if s == device.LocationState.Idle:
+        if not مکانآماده:
+            وضعیتمکان = 0
+        end
+        ret
+    end
+    وضعیتمکان = 1
+end
+
+func بهروزرسانیمکان():
+    بررسیوضعیتمکان()
+end
+
+func گامپایش():
+    بررسیوضعیتمکان()
+    if SALAM_UI_WEB:
+        if وضعیتمکان == 1 and شمارپایش < 25:
+            شمارپایش++
+            dom.SetTimeout(گامپایش, 600)
+        end
+    end
+end
+
+func شروعپایشمکان():
+    if SALAM_UI_WEB:
+        شمارپایش = 0
+        dom.SetTimeout(گامپایش, 700)
+    end
+end
+
+@leak "وضعیت موقعیت مکانی تا پایان اجرا زنده می‌ماند"
+func آمادهسازیمکان(): int:
+    device.OnChange(بهروزرسانیمکان)
+    بررسیوضعیتمکان()
+    if رضایتمکان == "1" and not مکانآماده:
+        if حالتمجوزمکان() == 1:
+            ok := device.RequestLocation()
+            if ok:
+                وضعیتمکان = 1
+                شروعپایشمکان()
+            end
+        end
+    end
+    ret 0
+end
+
+@leak "متن وضعیت موقعیت تا پایان اجرا می‌ماند"
+func متنگزارشوضعیتمکان(): str:
+    if رضایتمکان != "1":
+        ret "برای نمایش نقشه و مراکز اطراف، اجازهٔ دسترسی به موقعیت مکانی لازم است."
+    end
+    if مکانآماده:
+        mut د := ""
+        if دقتمکان != "0" and دقتمکان.Len() > 0:
+            د = " (دقت حدود " + ارقامفارسی(دقتمکان) + " متر)"
+        end
+        ret "موقعیت مکانی شما دریافت شد" + د + "."
+    end
+    if وضعیتمکان == 1:
+        ret "در حال گرفتن موقعیت مکانی…"
+    end
+    if وضعیتمکان == 3:
+        ret "دریافت موقعیت مکانی ناموفق بود یا اجازهٔ آن داده نشد؛ از تنظیمات مرورگر یا گوشی اجازهٔ مکان را روشن کنید و دوباره تلاش کنید."
+    end
+    ret "موقعیت مکانی هنوز دریافت نشده است."
+end
+
+@leak "متن چیپ تا پایان اجرا می‌ماند"
+func متنچیپمکان(): str:
+    ret نماد("📍") + " نقشه و اطراف"
+end
+
+@leak "نشانی نقشه تا پایان اجرا می‌ماند"
+func نقشهآدرس(): str:
+    ret "map.html?lat=" + مکانعرض + "&lon=" + مکانطول
+end
+
+@leak "نشانی جست‌وجو تا پایان اجرا می‌ماند"
+func آدرسجستجویگوگل(عبارت: str): str:
+    باز := str.Replace(عبارت, " ", "+")
+    ret "https://www.google.com/maps/search/" + باز + "/@" + مکانعرض + "," + مکانطول + ",14z"
+end
+
+@leak "نشانی موقعیت من تا پایان اجرا می‌ماند"
+func آدرسمکانمن(): str:
+    ret "https://www.google.com/maps/@" + مکانعرض + "," + مکانطول + ",16z"
+end
+
+@leak "متن پیام تا پایان اجرا می‌ماند"
+func متنپیاممکان(): str:
+    if پیاممکانخوب:
+        ret نماد("✅") + " " + پیاممکان
+    end
+    ret نماد("⚠️") + " " + پیاممکان
+end
+
+@leak "وضعیت موقعیت مکانی تا پایان اجرا زنده می‌ماند"
+func بازیابیموقعیت():
+    if رضایتمکان != "1":
+        ret
+    end
+    if حالتمجوزمکان() != 1:
+        ok := device.RequestPermission(device.Permission.Location)
+        if not ok:
+            پیاممکان = "اجازهٔ دسترسی به موقعیت داده نشد؛ از تنظیمات مرورگر یا گوشی، اجازهٔ مکان را روشن کنید."
+            پیاممکانخوب = false
+            بررسیوضعیتمکان()
+            ret
+        end
+    end
+    ر := device.RequestLocation()
+    if not ر:
+        پیاممکان = "دریافت موقعیت مکانی در این دستگاه ممکن نیست."
+        پیاممکانخوب = false
+        وضعیتمکان = 3
+        مکانآماده = false
+        ret
+    end
+    پیاممکان = ""
+    وضعیتمکان = 1
+    شروعپایشمکان()
+end
+
+@leak "وضعیت موقعیت مکانی تا پایان اجرا زنده می‌ماند"
+func اجازهمکان():
+    رضایتمکان = "1"
+    انبارنویس("carapp.locperm", "1")
+    فرماجازهمکان = false
+    فرممکان = true
+    پیاممکان = ""
+    بررسیوضعیتمکان()
+    if not مکانآماده:
+        بازیابیموقعیت()
+    end
+end
+
+func ردمکان():
+    رضایتمکان = "0"
+    انبارنویس("carapp.locperm", "0")
+    فرماجازهمکان = false
+end
+
+@leak "وضعیت موقعیت مکانی تا پایان اجرا زنده می‌ماند"
+func بازکردنمکان():
+    فرممکان = true
+    پیاممکان = ""
+    بررسیوضعیتمکان()
+    if رضایتمکان == "1" and not مکانآماده and وضعیتمکان != 1:
+        بازیابیموقعیت()
+    end
+end
+
+func بستنمکان():
+    فرممکان = false
+    پیاممکان = ""
+end
+
+@leak "وضعیت موقعیت مکانی تا پایان اجرا زنده میماند"
+func بازکردننقشهمکان(عبارت: str):
+    ok := ui.OpenUrl(آدرسجستجویگوگل(عبارت))
+    if not ok:
+        پیاممکان = "باز کردن نقشه در این دستگاه ممکن نشد."
+        پیاممکانخوب = false
+    end
+end
+
+@leak "وضعیت موقعیت مکانی تا پایان اجرا زنده میماند"
+func بازکردنموقعیتمن():
+    ok := ui.OpenUrl(آدرسمکانمن())
+    if not ok:
+        پیاممکان = "باز کردن نقشه در این دستگاه ممکن نشد."
+        پیاممکانخوب = false
+    end
 end
 
 // ---------- کمک‌تابع‌های متن و عدد ----------
@@ -2168,6 +2392,9 @@ pure func نماد(نشانه: str): str:
     end
     if نشانه == "📋":
         ret ""
+    end
+    if نشانه == "📍":
+        ret ""
     end
     if نشانه == "🔔":
         ret ""
@@ -3924,6 +4151,444 @@ component پنجرهیادآوری:
     end
 end
 
+component پنجرهاجازهمکان:
+    box:
+        position = "fixed"
+        top = 0
+        start = 0
+        end = 0
+        bottom = 0
+        layer = 78
+        background = "#0f172abf"
+        overflow y = "auto"
+        padding = 16
+        box:
+            layout = "column"
+            gap = 12
+            max width = 520
+            margin = 20, "auto"
+            padding = 20
+            radius = 22
+            background = "#ffffff"
+            box:
+                layout = "row"
+                justify = "between"
+                align = "center"
+                gap = 8
+                heading:
+                    size = 2
+                    margin = 0
+                    font size = 18
+                    color = "#0f172a"
+                    content = "دسترسی به موقعیت مکانی"
+                end
+                button:
+                    padding = 4, 10
+                    radius = 9
+                    border = 0
+                    background = "#f1f5f9"
+                    color = "#475569"
+                    font size = 15
+                    cursor = "pointer"
+                    hover background = "#e2e8f0"
+                    aria label = "بستن"
+                    click = ردمکان
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("✕")
+                end
+            end
+            span:
+                font size = 13
+                color = "#334155"
+                content = "برای نمایش نقشه و پیدا کردن نمایندگی‌های مجاز ایران‌خودرو و سایپا، نمایندگی‌های خودروهای خارجی، تعمیرگاه‌ها و تعویض روغنی‌های اطراف، برنامه به موقعیت مکانی شما نیاز دارد."
+            end
+            box:
+                layout = "row"
+                gap = 10
+                padding = 10, 12
+                radius = 12
+                background = "#eff6ff"
+                border = 1, "solid", "#bfdbfe"
+                font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                span:
+                    font size = 12
+                    color = "#1e3a8a"
+                    content = نماد("📍") + " موقعیت شما فقط روی همین دستگاه برای نمایش نقشه و مراکز اطراف استفاده می‌شود و ذخیره یا به جایی ارسال نمی‌شود."
+                end
+            end
+            box:
+                layout = "row"
+                justify = "end"
+                gap = 8
+                wrap = true
+                button:
+                    padding = 10, 16
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    background = "#ffffff"
+                    color = "#334155"
+                    font size = 13
+                    font weight = 600
+                    cursor = "pointer"
+                    hover background = "#f1f5f9"
+                    click = ردمکان
+                    content = "فعلاً نه"
+                end
+                button:
+                    padding = 10, 18
+                    radius = 11
+                    border = 0
+                    background = "#1d4ed8"
+                    color = "#ffffff"
+                    font size = 13
+                    font weight = 700
+                    cursor = "pointer"
+                    hover background = "#1e40af"
+                    click = اجازهمکان
+                    content = "بله، اجازه می‌دهم"
+                end
+            end
+        end
+    end
+end
+
+component شبکهآمار:
+    box:
+        layout = "grid"
+        columns = repeat(fill, minmax(220px, 1fr))
+        gap = 12
+        کارتآمار:
+            آیکون = "⛔"
+            مقدار = عددنمایش(تعدادوضعیت(2))
+            برچسب = "گذشته از موعد"
+            رنگ = "red"
+        end
+        کارتآمار:
+            آیکون = "⚠️"
+            مقدار = عددنمایش(تعدادوضعیت(1))
+            برچسب = "نزدیک به موعد"
+            رنگ = "amber"
+        end
+        کارتآمار:
+            آیکون = "✅"
+            مقدار = عددنمایش(تعدادوضعیت(0))
+            برچسب = "در وضعیت خوب"
+            رنگ = "green"
+        end
+        کارتآمار:
+            آیکون = "💰"
+            مقدار = عددنمایش(جمعکلهزینهها())
+            برچسب = "جمع هزینه تعمیرات (تومان)"
+            رنگ = "sky"
+        end
+    end
+end
+
+component سرپنجرهمکان:
+    box:
+        layout = "row"
+        justify = "between"
+        align = "center"
+        gap = 8
+        heading:
+            size = 2
+            margin = 0
+            font size = 18
+            color = "#0f172a"
+            content = "نقشه و مراکز اطراف"
+        end
+        button:
+            padding = 4, 10
+            radius = 9
+            border = 0
+            background = "#f1f5f9"
+            color = "#475569"
+            font size = 15
+            cursor = "pointer"
+            hover background = "#e2e8f0"
+            aria label = "بستن"
+            click = بستنمکان
+            font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+            content = نماد("✕")
+        end
+    end
+end
+
+component وضعیتپنجرهمکان:
+    if رضایتمکان != "1":
+        span:
+            font size = 13
+            color = "#334155"
+            content = "برای دیدن نقشه و مراکز اطراف (نمایندگی‌های ایران‌خودرو و سایپا، نمایندگی‌های خودروهای خارجی، تعمیرگاه‌ها و تعویض روغنی‌ها) اجازهٔ دسترسی به موقعیت مکانی لازم است. موقعیت شما ذخیره یا ارسال نمی‌شود."
+        end
+        box:
+            layout = "row"
+            justify = "end"
+            gap = 8
+            button:
+                padding = 10, 16
+                radius = 11
+                border = 0
+                background = "#1d4ed8"
+                color = "#ffffff"
+                font size = 13
+                font weight = 700
+                cursor = "pointer"
+                hover background = "#1e40af"
+                click = اجازهمکان
+                content = "اجازه دادن به مکان"
+            end
+        end
+    else:
+        box:
+            layout = "row"
+            align = "center"
+            gap = 8
+            wrap = true
+            padding = 10, 12
+            radius = 12
+            background = مکانآماده ? "#ecfdf5" : "#f8fafc"
+            border width = 1
+            border style = "solid"
+            border color = مکانآماده ? "#a7f3d0" : "#e2e8f0"
+            font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+            span:
+                grow = 1
+                font size = 12
+                color = مکانآماده ? "#047857" : "#475569"
+                content = متنگزارشوضعیتمکان()
+            end
+            if not مکانآماده:
+                button:
+                    shrink = 0
+                    padding = 7, 12
+                    radius = 10
+                    border = 1, "solid", "#cbd5e1"
+                    background = "#ffffff"
+                    color = "#334155"
+                    font size = 12
+                    font weight = 600
+                    cursor = "pointer"
+                    hover background = "#f1f5f9"
+                    click = بازیابیموقعیت
+                    content = "دریافت دوبارهٔ موقعیت"
+                end
+            end
+        end
+    end
+end
+
+component پیوندمراکزمکان:
+    box:
+        layout = "row"
+        align = "center"
+        gap = 8
+        wrap = true
+        button:
+            padding = 8, 12
+            radius = 99
+            border = 1, "solid", "#fecaca"
+            background = "#fef2f2"
+            color = "#b91c1c"
+            font size = 12
+            font weight = 700
+            cursor = "pointer"
+            click = (): بازکردننقشهمکان("نمایندگی ایران خودرو") end
+            content = "نمایندگیهای ایرانخودرو"
+        end
+        button:
+            padding = 8, 12
+            radius = 99
+            border = 1, "solid", "#fecaca"
+            background = "#fef2f2"
+            color = "#b91c1c"
+            font size = 12
+            font weight = 700
+            cursor = "pointer"
+            click = (): بازکردننقشهمکان("نمایندگی سایپا") end
+            content = "نمایندگیهای سایپا"
+        end
+        button:
+            padding = 8, 12
+            radius = 99
+            border = 1, "solid", "#bfdbfe"
+            background = "#eff6ff"
+            color = "#1d4ed8"
+            font size = 12
+            font weight = 700
+            cursor = "pointer"
+            click = (): بازکردننقشهمکان("نمایندگی خودروهای خارجی") end
+            content = "نمایندگیهای خارجی"
+        end
+        button:
+            padding = 8, 12
+            radius = 99
+            border = 1, "solid", "#fde68a"
+            background = "#fffbeb"
+            color = "#b45309"
+            font size = 12
+            font weight = 700
+            cursor = "pointer"
+            click = (): بازکردننقشهمکان("تعمیرگاه خودرو") end
+            content = "تعمیرگاههای اطراف"
+        end
+        button:
+            padding = 8, 12
+            radius = 99
+            border = 1, "solid", "#a7f3d0"
+            background = "#ecfdf5"
+            color = "#047857"
+            font size = 12
+            font weight = 700
+            cursor = "pointer"
+            click = (): بازکردننقشهمکان("تعویض روغن") end
+            content = "تعویض روغنیهای اطراف"
+        end
+        button:
+            padding = 8, 12
+            radius = 99
+            border = 1, "solid", "#cbd5e1"
+            background = "#ffffff"
+            color = "#334155"
+            font size = 12
+            font weight = 700
+            cursor = "pointer"
+            click = بازکردنموقعیتمن
+            content = "موقعیت من روی نقشه"
+        end
+    end
+end
+
+component پایانپنجرهمکان:
+    if پیاممکان.Len() > 0:
+        box:
+            padding = 8, 12
+            radius = 10
+            background = پیاممکانخوب ? "#ecfdf5" : "#fef2f2"
+            border width = 1
+            border style = "solid"
+            border color = پیاممکانخوب ? "#a7f3d0" : "#fecaca"
+            color = پیاممکانخوب ? "#047857" : "#b91c1c"
+            font size = 12
+            font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+            content = متنپیاممکان()
+        end
+    end
+    box:
+        layout = "row"
+        justify = "end"
+        gap = 8
+        button:
+            padding = 10, 16
+            radius = 11
+            border = 1, "solid", "#cbd5e1"
+            background = "#ffffff"
+            color = "#334155"
+            font size = 13
+            font weight = 600
+            cursor = "pointer"
+            hover background = "#f1f5f9"
+            click = بستنمکان
+            content = "بستن"
+        end
+    end
+end
+
+if SALAM_UI_WEB:
+    component پنجرهمکانوب:
+        if فرممکان:
+            box:
+                position = "fixed"
+                top = 0
+                start = 0
+                end = 0
+                bottom = 0
+                layer = 72
+                background = "#0f172abf"
+                overflow y = "auto"
+                padding = 16
+                box:
+                    layout = "column"
+                    gap = 12
+                    max width = 760
+                    margin = 20, "auto"
+                    padding = 20
+                    radius = 22
+                    background = "#ffffff"
+                    سرپنجرهمکان: end
+                    وضعیتپنجرهمکان: end
+                    if رضایتمکان == "1":
+                        if مکانآماده:
+                            web view:
+                                url = نقشهآدرس()
+                                width = 100%
+                                height = 520
+                                radius = 14
+                                border = 1, "solid", "#e2e8f0"
+                            end
+                            span:
+                                font size = 11
+                                color = "#94a3b8"
+                                content = "نقشه از OpenStreetMap است و مراکز از پایگاه دادهٔ آن گرفته می‌شوند؛ ممکن است بعضی مراکز در نقشه ثبت نشده باشند. فهرست زیر نقشه بر اساس فاصله مرتب شده است."
+                            end
+                            پیوندمراکزمکان: end
+                        else:
+                            span:
+                                font size = 12
+                                color = "#64748b"
+                                content = "پس از دریافت موقعیت مکانی، نقشه و فهرست مراکز اطراف نمایش داده می‌شود."
+                            end
+                        end
+                    end
+                    پایانپنجرهمکان: end
+                end
+            end
+        end
+    end
+end
+
+component پنجرهمکانبومی:
+    box:
+        position = "fixed"
+        top = 0
+        start = 0
+        end = 0
+        bottom = 0
+        layer = 72
+        background = "#0f172abf"
+        overflow y = "auto"
+        padding = 16
+        box:
+            layout = "column"
+            gap = 12
+            max width = 640
+            margin = 20, "auto"
+            padding = 20
+            radius = 22
+            background = "#ffffff"
+            سرپنجرهمکان: end
+            وضعیتپنجرهمکان: end
+            if رضایتمکان == "1":
+                if مکانآماده:
+                    span:
+                        font size = 12
+                        color = "#475569"
+                        content = "برای دیدن نقشه و مراکز اطراف، دستهٔ مورد نظر را بزنید تا نقشهٔ دستگاه باز شود:"
+                    end
+                    پیوندمراکزمکان: end
+                else:
+                    span:
+                        font size = 12
+                        color = "#64748b"
+                        content = "پس از دریافت موقعیت مکانی، پیوندهای نقشه و مراکز اطراف نمایش داده می‌شود."
+                    end
+                end
+            end
+            پایانپنجرهمکان: end
+        end
+    end
+end
+
 component سرصفحه:
     box:
         layout = "column"
@@ -4037,6 +4702,19 @@ component سرصفحه:
                 font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
                 click = بازکردنیادآوری
                 content = متنچیپیادآوری()
+            end
+            button:
+                padding = 7, 12
+                radius = 99
+                border = 1, "solid", "#ffffff33"
+                background = "#ffffff1a"
+                color = "#e0f2fe"
+                font size = 12
+                font weight = 700
+                cursor = "pointer"
+                font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                click = بازکردنمکان
+                content = متنچیپمکان()
             end
         end
         box:
@@ -4156,35 +4834,7 @@ page:
             padding = 18, 16
             سرصفحه: end
             // ---------- آمار کلی ----------
-            box:
-                layout = "grid"
-                columns = repeat(fill, minmax(220px, 1fr))
-                gap = 12
-                کارتآمار:
-                    آیکون = "⛔"
-                    مقدار = عددنمایش(تعدادوضعیت(2))
-                    برچسب = "گذشته از موعد"
-                    رنگ = "red"
-                end
-                کارتآمار:
-                    آیکون = "⚠️"
-                    مقدار = عددنمایش(تعدادوضعیت(1))
-                    برچسب = "نزدیک به موعد"
-                    رنگ = "amber"
-                end
-                کارتآمار:
-                    آیکون = "✅"
-                    مقدار = عددنمایش(تعدادوضعیت(0))
-                    برچسب = "در وضعیت خوب"
-                    رنگ = "green"
-                end
-                کارتآمار:
-                    آیکون = "💰"
-                    مقدار = عددنمایش(جمعکلهزینهها())
-                    برچسب = "جمع هزینه تعمیرات (تومان)"
-                    رنگ = "sky"
-                end
-            end
+            شبکهآمار: end
             // ---------- بخش سرویس‌های دوره‌ای ----------
             سربرگسرویسها: end
             if سرویسها.Len() == 0:
@@ -4380,6 +5030,17 @@ page:
         end
         if فرمیادآوری:
             پنجرهیادآوری: end
+        end
+        if SALAM_UI_WEB:
+            پنجرهمکانوب: end
+        end
+        if فرممکان:
+            if not وباست:
+                پنجرهمکانبومی: end
+            end
+        end
+        if فرماجازهمکان:
+            پنجرهاجازهمکان: end
         end
     end
 end

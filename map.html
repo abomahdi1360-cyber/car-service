@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نقشه مراکز اطراف</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; font-family: Vazirmatn, Tahoma, "Segoe UI", sans-serif; background: #fff; color: #0f172a; }
+  #wrap { display: flex; flex-direction: column; height: 100%; }
+  #filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-size: 12px; }
+  .fbtn { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 99px; padding: 3px 10px; font-size: 12px; cursor: pointer; font-family: inherit; }
+  .fbtn.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; font-weight: 700; }
+  #map { flex: 1 1 55%; min-height: 180px; width: 100%; }
+  #info { padding: 5px 8px; font-size: 12px; color: #334155; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+  #list { flex: 1 1 45%; overflow: auto; background: #fff; }
+  .it { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 8px; border-bottom: 1px solid #e2e8f0; font-size: 12px; cursor: pointer; }
+  .it:hover { background: #f1f5f9; }
+  .it .nm { color: #0f172a; }
+  .it .meta { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: #64748b; }
+  .cat { font-size: 10px; padding: 1px 7px; border-radius: 99px; color: #fff; white-space: nowrap; }
+  .empty { padding: 12px; font-size: 12px; color: #64748b; text-align: center; }
+  .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin-left: 4px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="filters">
+    <button type="button" class="fbtn on" data-f="all">همه</button>
+    <button type="button" class="fbtn" data-f="dealer">نمایندگی‌ها</button>
+    <button type="button" class="fbtn" data-f="repair">تعمیرگاه‌ها</button>
+    <button type="button" class="fbtn" data-f="oil">تعویض روغنی</button>
+  </div>
+  <div id="map"></div>
+  <div id="info">در حال جست‌وجوی مراکز اطراف…</div>
+  <div id="list"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  var info = document.getElementById('info');
+  var list = document.getElementById('list');
+  var params = new URLSearchParams(window.location.search);
+  var LAT = parseFloat(params.get('lat'));
+  var LON = parseFloat(params.get('lon'));
+  var R = parseFloat(params.get('r')) || 5000;
+  if (!(LAT > -90 && LAT < 90) || !(LON > -180 && LON < 180)) {
+    info.textContent = 'موقعیت مکانی نامعتبر است.';
+    return;
+  }
+  if (typeof L === 'undefined') {
+    info.textContent = 'کتابخانهٔ نقشه بارگذاری نشد (اتصال اینترنت را بررسی کنید).';
+    return;
+  }
+  var map = L.map('map', { zoomControl: true }).setView([LAT, LON], 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+  }).addTo(map);
+  L.circleMarker([LAT, LON], { radius: 8, color: '#1d4ed8', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1 })
+    .addTo(map).bindPopup('موقعیت شما');
+  map.setView([LAT, LON], 14);
+
+  var IRAN = /ایران.?خودرو|ایران.?خودرو|ایکو|IKCO|سایپا|SAIPA|پارس.?خودرو|کرمان.?موتور|بهمن|مدیران.?خودرو|فردا.?موتورز|زامیاد|راین/i;
+  var FOREIGN = /تویوتا|Toyota|هیوندای|Hyundai|کیا|KIA|بنز|Mercedes|بی.?ام.?و|BMW|لکسوس|Lexus|هوندا|Honda|نیسان|Nissan|مزدا|Mazda|رنو|Renault|پژو|Peugeot|سیتروئن|Citroen|فولکس|Volkswagen|آئودی|Audi|چری|Chery|جک|JAC|لیفان|Lifan|MVM|فورد|Ford|شورولت|Chevrolet|جیپ|Jeep|پورشه|Porsche|سوزوکی|Suzuki|میتسوبیشی|Mitsubishi|سوبارو|Subaru|هاوال|Haval|جیلی|Geely|فاو|FAW|چانگان|Changan|MG|بی.?وای.?دی|BYD|تسلا|Tesla|ولوو|Volvo|لند.?روور|Land.?Rover|جگوار|Jaguar|فیات|Fiat|مینی|Mini|رنج.?روور|Range.?Rover|کرایسلر|Chrysler|دوج|Dodge/i;
+
+  function dist(a, b, c, d) {
+    var x = (c - a) * 111320;
+    var y = (d - b) * 111320 * Math.cos(a * Math.PI / 180);
+    return Math.sqrt(x * x + y * y);
+  }
+  function classify(t) {
+    var name = (t.name || '') + ' ' + (t.brand || '') + ' ' + (t.operator || '') + ' ' + (t.description || '');
+    if (t.shop === 'lubricants' || t['service:vehicle:oil_change'] === 'yes' || /روغن|Oil/i.test(name)) {
+      return { k: 'oil', g: 'oil', c: '#059669', l: 'تعویض روغنی' };
+    }
+    if (t.shop === 'car_repair') {
+      return { k: 'repair', g: 'repair', c: '#d97706', l: 'تعمیرگاه' };
+    }
+    if (IRAN.test(name)) {
+      return { k: 'iran', g: 'dealer', c: '#dc2626', l: 'نمایندگی ایران‌خودرو/سایپا' };
+    }
+    if (FOREIGN.test(name)) {
+      return { k: 'foreign', g: 'dealer', c: '#2563eb', l: 'نمایندگی خودروهای خارجی' };
+    }
+    return { k: 'dealer', g: 'dealer', c: '#7c3aed', l: 'فروشگاه/نمایشگاه خودرو' };
+  }
+  function fmtDist(m) {
+    return m < 1000 ? Math.round(m) + ' متر' : (Math.round(m / 100) / 10) + ' کیلومتر';
+  }
+
+  var all = [];
+  var layer = L.layerGroup().addTo(map);
+  var filter = 'all';
+
+  function render() {
+    layer.clearLayers();
+    list.innerHTML = '';
+    var shown = 0, total = 0;
+    all.forEach(function (it) {
+      total++;
+      if (filter !== 'all' && it.cat.g !== filter) return;
+      shown++;
+      var mk = L.circleMarker([it.lat, it.lon], { radius: 6, color: it.cat.c, weight: 2, fillColor: it.cat.c, fillOpacity: 0.85 });
+      var dir = 'https://www.google.com/maps/dir/?api=1&destination=' + it.lat + ',' + it.lon;
+      mk.bindPopup('<b>' + esc(it.name) + '</b><br>' + it.cat.l + '<br><a target="_blank" rel="noopener" href="' + dir + '">مسیریابی</a>');
+      mk.addTo(layer);
+      var el = document.createElement('div');
+      el.className = 'it';
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      var chip = document.createElement('span');
+      chip.className = 'cat';
+      chip.style.background = it.cat.c;
+      chip.textContent = it.cat.l;
+      var dspan = document.createElement('span');
+      dspan.textContent = fmtDist(it.d);
+      meta.appendChild(chip);
+      meta.appendChild(dspan);
+      var nm = document.createElement('span');
+      nm.className = 'nm';
+      nm.textContent = it.name;
+      el.appendChild(nm);
+      el.appendChild(meta);
+      el.addEventListener('click', function () {
+        map.setView([it.lat, it.lon], 16);
+        mk.openPopup();
+      });
+      list.appendChild(el);
+    });
+    if (all.length === 0) {
+      list.innerHTML = '<div class="empty">مرکزی در این محدوده پیدا نشد.</div>';
+    } else if (shown === 0) {
+      list.innerHTML = '<div class="empty">در این دسته مرکزی پیدا نشد.</div>';
+    }
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+
+  var btns = document.querySelectorAll('.fbtn');
+  Array.prototype.forEach.call(btns, function (b) {
+    b.addEventListener('click', function () {
+      filter = b.getAttribute('data-f');
+      Array.prototype.forEach.call(btns, function (x) { x.className = 'fbtn' + (x === b ? ' on' : ''); });
+      render();
+    });
+  });
+
+  var q = '[out:json][timeout:25];(' +
+    'nwr["shop"="car"](around:' + R + ',' + LAT + ',' + LON + ');' +
+    'nwr["shop"="car_repair"](around:' + R + ',' + LAT + ',' + LON + ');' +
+    'nwr["shop"="lubricants"](around:' + R + ',' + LAT + ',' + LON + ');' +
+    ');out center 300;';
+  fetch('https://overpass-api.de/api/interpreter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'data=' + encodeURIComponent(q)
+  }).then(function (r) { return r.json(); }).then(function (data) {
+    var cnt = { iran: 0, foreign: 0, dealer: 0, repair: 0, oil: 0 };
+    (data.elements || []).forEach(function (e) {
+      var t = e.tags || {};
+      if (!t.name) return;
+      var la = e.lat != null ? e.lat : (e.center ? e.center.lat : null);
+      var lo = e.lon != null ? e.lon : (e.center ? e.center.lon : null);
+      if (la == null || lo == null) return;
+      var c = classify(t);
+      cnt[c.k]++;
+      all.push({ name: t.name, lat: la, lon: lo, cat: c, d: dist(LAT, LON, la, lo) });
+    });
+    all.sort(function (a, b) { return a.d - b.d; });
+    info.textContent = 'در شعاع ' + (R / 1000) + ' کیلومتری: ' +
+      'تعویض روغنی ' + cnt.oil + ' • تعمیرگاه ' + cnt.repair + ' • ' +
+      'نمایندگی داخلی ' + cnt.iran + ' • نمایندگی خارجی ' + cnt.foreign + ' • فروشگاه خودرو ' + cnt.dealer;
+    render();
+  }).catch(function () {
+    info.textContent = 'جست‌وجوی مراکز اطراف ناموفق بود (اتصال اینترنت را بررسی کنید).';
+    list.innerHTML = '<div class="empty">برای دیدن مراکز اطراف می‌توانید از دکمه‌های «باز کردن در نقشه» استفاده کنید.</div>';
+  });
+})();
+</script>
+</body>
+</html>
