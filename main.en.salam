@@ -1,7 +1,7 @@
 // یادآور سرویس خودرو — سرویس‌های دوره‌ای و تعمیرات را بر اساس کارکرد و زمان پیگیری می‌کند
 import calendar
 import dom
-import gui.window
+import os
 import str
 
 // ---------- وضعیت برنامه و متغیرهای سراسری ----------
@@ -39,6 +39,7 @@ mut پیامپیشگزیده := ""
 mut پیامپیشگزیدهخوب := false
 mut خطایپیشگزیده := ""
 mut خودروالگوها := فهرستالگوها()
+mut وباست := SALAM_UI_WEB
 
 // ---------- گونه‌ها ----------
 struct سرویس:
@@ -76,7 +77,7 @@ struct خودروالگو:
 end
 
 // ---------- ذخیره‌سازی و بازخوانی ----------
-// ---------- انبار داده: وب localStorage، اندروید/بومی وضعیت ذخیره‌شده ----------
+// ---------- انبار داده: وب localStorage؛ اندروید/بومی پرونده‌ای در HOME ----------
 func انبارشماره(کلید: str): int:
     if کلید == "carapp.name":
         ret 0
@@ -93,12 +94,25 @@ func انبارشماره(کلید: str): int:
     ret 0
 end
 
+@leak "مسیر پروندهٔ داده تا پایان اجرا می‌ماند"
+func انبارمسیر(): str:
+    خ := os.Env("HOME")
+    if خ.Len() == 0:
+        ret "carapp.dat"
+    end
+    ret خ + "/carapp.dat"
+end
+
 @leak "دادهٔ ذخیره‌شده تا پایان اجرا می‌ماند"
 func انبارخوان(کلید: str): str:
     if SALAM_UI_WEB:
         ret dom.StoreGetStr(کلید)
     end
-    بخشها := str.Split(window.SavedState(), "\n␞\n")
+    خام := os.ReadFile(انبارمسیر())
+    if خام.Len() == 0:
+        ret ""
+    end
+    بخشها := str.Split(خام, "\n␞\n")
     شماره := انبارشماره(کلید)
     if شماره >= 0 and شماره < بخشها.Len():
         ret بخشها.Get(شماره)
@@ -112,7 +126,11 @@ func انبارنویس(کلید: str, مقدار: str):
         dom.StoreSetStr(کلید, مقدار)
         ret
     end
-    بخشها := str.Split(window.SavedState(), "\n␞\n")
+    خام := os.ReadFile(انبارمسیر())
+    mut بخشها := Vector {} as Vector<str>
+    if خام.Len() > 0:
+        بخشها = str.Split(خام, "\n␞\n")
+    end
     mut نو := Vector {} as Vector<str>
     repeat 4 in ن:
         if ن < بخشها.Len():
@@ -122,8 +140,10 @@ func انبارنویس(کلید: str, مقدار: str):
         end
     end
     نو.Set(انبارشماره(کلید), مقدار)
-    window.SetSavedState(نو.Get(0) + "\n␞\n" + نو.Get(1) + "\n␞\n" + نو.Get(2) + "\n␞\n" + نو.Get(3))
+    متن := نو.Get(0) + "\n␞\n" + نو.Get(1) + "\n␞\n" + نو.Get(2) + "\n␞\n" + نو.Get(3)
+    os.WriteFile(انبارمسیر(), متن)
 end
+
 
 func بارگذارینام(): str:
     خام := انبارخوان("carapp.name")
@@ -671,7 +691,7 @@ func برچسبسرویس(شناسه: int): str:
         ret ""
     end
     س := سرویسها.Get(ش)
-    ret س.آیکون + " " + س.نام
+    ret نماد(س.آیکون) + " " + س.نام
 end
 
 @leak "مقدار نمایشی تا پایان اجرای برنامه می‌ماند"
@@ -740,12 +760,12 @@ end
 
 pure func آیکونوضعیت(حالت: int): str:
     if حالت == 2:
-        ret "⛔"
+        ret نماد("⛔")
     end
     if حالت == 1:
-        ret "⚠️"
+        ret نماد("⚠️")
     end
-    ret "✅"
+    ret نماد("✅")
 end
 
 pure func رنگنوار(حالت: int): str:
@@ -1386,6 +1406,110 @@ func ثبتفرمتعمیر():
 end
 
 
+// ---------- نماد: ایموجی در وب، گلیف Font Awesome در اندروید/بومی ----------
+pure func نماد(نشانه: str): str:
+    if SALAM_UI_WEB:
+        ret نشانه
+    end
+    if نشانه == "🛢️":
+        ret ""
+    end
+    if نشانه == "🛢":
+        ret ""
+    end
+    if نشانه == "🌀":
+        ret ""
+    end
+    if نشانه == "❄️":
+        ret ""
+    end
+    if نشانه == "❄":
+        ret ""
+    end
+    if نشانه == "⚡":
+        ret ""
+    end
+    if نشانه == "🛞":
+        ret ""
+    end
+    if نشانه == "💧":
+        ret ""
+    end
+    if نشانه == "⚙️":
+        ret ""
+    end
+    if نشانه == "⚙":
+        ret ""
+    end
+    if نشانه == "🔁":
+        ret ""
+    end
+    if نشانه == "🔋":
+        ret ""
+    end
+    if نشانه == "🔍":
+        ret ""
+    end
+    if نشانه == "⛽":
+        ret ""
+    end
+    if نشانه == "🛑":
+        ret ""
+    end
+    if نشانه == "🔄":
+        ret ""
+    end
+    if نشانه == "💨":
+        ret ""
+    end
+    if نشانه == "🧯":
+        ret ""
+    end
+    if نشانه == "🧪":
+        ret ""
+    end
+    if نشانه == "📅":
+        ret ""
+    end
+    if نشانه == "🔧":
+        ret ""
+    end
+    if نشانه == "⛔":
+        ret ""
+    end
+    if نشانه == "⚠️":
+        ret ""
+    end
+    if نشانه == "⚠":
+        ret ""
+    end
+    if نشانه == "✅":
+        ret ""
+    end
+    if نشانه == "💰":
+        ret ""
+    end
+    if نشانه == "🚘":
+        ret ""
+    end
+    if نشانه == "✓":
+        ret ""
+    end
+    if نشانه == "🗑":
+        ret ""
+    end
+    if نشانه == "✕":
+        ret ""
+    end
+    if نشانه == "🧰":
+        ret ""
+    end
+    if نشانه == "📋":
+        ret ""
+    end
+    ret ""
+end
+
 // ---------- بخش‌های نمایشی ----------
 component کاشیآیکون(آیکون: str, زمینه: str):
     box:
@@ -1398,7 +1522,8 @@ component کاشیآیکون(آیکون: str, زمینه: str):
         shrink = 0
         font size = 22
         background = زمینه
-        content = آیکون
+        font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+        content = نماد(آیکون)
     end
 end
 
@@ -1414,6 +1539,7 @@ component نشانوضعیت(حالت: int):
         font weight = 600
         background = پسزمینهوضعیت(حالت)
         color = رنگوضعیت(حالت)
+        font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
         content = آیکونوضعیت(حالت) + " " + متنوضعیت(حالت)
     end
 end
@@ -1427,7 +1553,6 @@ component کارتآمار(آیکون: str, مقدار: str, برچسب: str, ر
         radius = 16
         background = "#ffffff"
         border = 1, "solid", "#e2e8f0"
-        shadow = 0, 2, 8, "#0f172a0a"
         کاشیآیکون:
             آیکون = آیکون
             زمینه = زمینهالگو(رنگ)
@@ -1504,7 +1629,6 @@ component کارتسرویس(شناسه: int):
             border width = 1
             border style = "solid"
             border color = (حالت == 2) ? "#fecaca" : ((حالت == 1) ? "#fde68a" : "#e2e8f0")
-            shadow = 0, 6, 18, "#0f172a0f"
             box:
                 layout = "row"
                 align = "center"
@@ -1609,7 +1733,8 @@ component کارتسرویس(شناسه: int):
                         cursor = "pointer"
                         hover background = "#1e40af"
                         click = (): بازکردنسرویسانجامشده(شناسه) end
-                        content = "✓ انجام شد"
+                        font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                        content = نماد("✓") + " انجام شد"
                     end
                     button:
                         padding = 9, 12
@@ -1634,7 +1759,8 @@ component کارتسرویس(شناسه: int):
                         hover background = "#fee2e2"
                         aria label = "حذف سرویس"
                         click = (): درخواستحذفسرویس(شناسه) end
-                        content = "🗑"
+                        font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                        content = نماد("🗑")
                     end
                 end
             end
@@ -1750,7 +1876,8 @@ component کارتتعمیر(شناسه: int):
                         shrink = 0
                         aria label = "حذف تعمیر"
                         click = (): درخواستحذفتعمیر(شناسه) end
-                        content = "🗑"
+                        font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                        content = نماد("🗑")
                     end
                 end
             end
@@ -1801,7 +1928,8 @@ end
 component دکمهآیکون(آیکون: str):
     button:
         click = (): ورودیآیکون = آیکون end
-        content = آیکون
+        font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+        content = نماد(آیکون)
         width = 40
         height = 40
         padding = 0
@@ -1834,7 +1962,6 @@ component پنجرهسرویس:
             padding = 20
             radius = 22
             background = "#ffffff"
-            shadow = 0, 24, 60, "#0f172a55"
             box:
                 layout = "row"
                 justify = "between"
@@ -1858,10 +1985,12 @@ component پنجرهسرویس:
                     hover background = "#e2e8f0"
                     aria label = "بستن"
                     click = بستنفرمسرویس
-                    content = "✕"
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("✕")
                 end
             end
-            box:
+            label:
+                for = "svc-title"
                 layout = "column"
                 gap = 5
                 span:
@@ -1871,6 +2000,7 @@ component پنجرهسرویس:
                     content = "عنوان سرویس"
                 end
                 input:
+                    id = "svc-title"
                     type = "text"
                     bind = ورودیعنوان
                     placeholder = "مثلاً تعویض روغن موتور"
@@ -1882,64 +2012,13 @@ component پنجرهسرویس:
                     color = "#0f172a"
                 end
             end
-            box:
-                layout = "column"
-                gap = 6
-                span:
-                    font size = 12
-                    font weight = 600
-                    color = "#475569"
-                    content = "آیکون"
-                end
-                box:
-                    layout = "row"
-                    align = "center"
-                    gap = 6
-                    wrap = true
-                    دکمهآیکون:
-                        آیکون = "🛢️"
-                    end
-                    دکمهآیکون:
-                        آیکون = "🌀"
-                    end
-                    دکمهآیکون:
-                        آیکون = "⚡"
-                    end
-                    دکمهآیکون:
-                        آیکون = "🛞"
-                    end
-                    دکمهآیکون:
-                        آیکون = "💧"
-                    end
-                    دکمهآیکون:
-                        آیکون = "⚙️"
-                    end
-                    دکمهآیکون:
-                        آیکون = "🔋"
-                    end
-                    دکمهآیکون:
-                        آیکون = "❄️"
-                    end
-                    input:
-                        type = "text"
-                        bind = ورودیآیکون
-                        width = 64
-                        text align = "center"
-                        font size = 18
-                        padding = 6
-                        radius = 11
-                        border = 1, "solid", "#cbd5e1"
-                        background = "#ffffff"
-                        color = "#0f172a"
-                        aria label = "آیکون دلخواه"
-                    end
-                end
-            end
+            انتخابگرآیکون: end
             box:
                 layout = "row"
                 gap = 10
                 wrap = true
-                box:
+                label:
+                    for = "svc-km"
                     layout = "column"
                     gap = 5
                     grow = 1
@@ -1951,6 +2030,7 @@ component پنجرهسرویس:
                         content = "هر چند کیلومتر؟"
                     end
                     input:
+                        id = "svc-km"
                         type = "text"
                         bind = ورودیهرکیلومتر
                         placeholder = "مثلاً 5000"
@@ -1962,7 +2042,8 @@ component پنجرهسرویس:
                         color = "#0f172a"
                     end
                 end
-                box:
+                label:
+                    for = "svc-months"
                     layout = "column"
                     gap = 5
                     grow = 1
@@ -1974,6 +2055,7 @@ component پنجرهسرویس:
                         content = "هر چند ماه؟"
                     end
                     input:
+                        id = "svc-months"
                         type = "text"
                         bind = ورودیهرماه
                         placeholder = "مثلاً 6"
@@ -1995,7 +2077,8 @@ component پنجرهسرویس:
                 layout = "row"
                 gap = 10
                 wrap = true
-                box:
+                label:
+                    for = "svc-last-km"
                     layout = "column"
                     gap = 5
                     grow = 1
@@ -2007,6 +2090,7 @@ component پنجرهسرویس:
                         content = "کیلومتر آخرین سرویس"
                     end
                     input:
+                        id = "svc-last-km"
                         type = "text"
                         bind = ورودیآخرکیلومتر
                         padding = 10, 12
@@ -2017,7 +2101,8 @@ component پنجرهسرویس:
                         color = "#0f172a"
                     end
                 end
-                box:
+                label:
+                    for = "svc-last-date"
                     layout = "column"
                     gap = 5
                     grow = 1
@@ -2029,6 +2114,7 @@ component پنجرهسرویس:
                         content = "تاریخ آخرین سرویس (۱۴۰۵/۱۰/۰۵)"
                     end
                     input:
+                        id = "svc-last-date"
                         type = "text"
                         bind = ورودیآخرتاریخ
                         padding = 10, 12
@@ -2048,7 +2134,8 @@ component پنجرهسرویس:
                     border = 1, "solid", "#fecaca"
                     color = "#b91c1c"
                     font size = 13
-                    content = "⚠️ " + خطایسرویس
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("⚠️") + " " + خطایسرویس
                 end
             end
             box:
@@ -2106,7 +2193,6 @@ component پنجرهتعمیر:
             padding = 20
             radius = 22
             background = "#ffffff"
-            shadow = 0, 24, 60, "#0f172a55"
             box:
                 layout = "row"
                 justify = "between"
@@ -2130,7 +2216,8 @@ component پنجرهتعمیر:
                     hover background = "#e2e8f0"
                     aria label = "بستن"
                     click = بستنفرمتعمیر
-                    content = "✕"
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("✕")
                 end
             end
             if سرویسمربوط != 0:
@@ -2155,6 +2242,7 @@ component پنجرهتعمیر:
                 end
                 select:
                     id = "log-service"
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
                     padding = 10, 12
                     radius = 11
                     border = 1, "solid", "#cbd5e1"
@@ -2176,7 +2264,8 @@ component پنجرهتعمیر:
                     end
                 end
             end
-            box:
+            label:
+                for = "log-title"
                 layout = "column"
                 gap = 5
                 span:
@@ -2186,6 +2275,7 @@ component پنجرهتعمیر:
                     content = "عنوان"
                 end
                 input:
+                    id = "log-title"
                     type = "text"
                     bind = عنوانتعمیر
                     placeholder = "مثلاً تعویض لنت ترمز جلو"
@@ -2201,7 +2291,8 @@ component پنجرهتعمیر:
                 layout = "row"
                 gap = 10
                 wrap = true
-                box:
+                label:
+                    for = "log-date"
                     layout = "column"
                     gap = 5
                     grow = 1
@@ -2213,6 +2304,7 @@ component پنجرهتعمیر:
                         content = "تاریخ (۱۴۰۵/۱۰/۰۵)"
                     end
                     input:
+                        id = "log-date"
                         type = "text"
                         bind = تاریختعمیر
                         padding = 10, 12
@@ -2223,7 +2315,8 @@ component پنجرهتعمیر:
                         color = "#0f172a"
                     end
                 end
-                box:
+                label:
+                    for = "log-km"
                     layout = "column"
                     gap = 5
                     grow = 1
@@ -2235,6 +2328,7 @@ component پنجرهتعمیر:
                         content = "کیلومتر خودرو"
                     end
                     input:
+                        id = "log-km"
                         type = "text"
                         bind = کیلومترتعمیر
                         padding = 10, 12
@@ -2246,7 +2340,8 @@ component پنجرهتعمیر:
                     end
                 end
             end
-            box:
+            label:
+                for = "log-cost"
                 layout = "column"
                 gap = 5
                 span:
@@ -2256,6 +2351,7 @@ component پنجرهتعمیر:
                     content = "هزینه (تومان) — اختیاری"
                 end
                 input:
+                    id = "log-cost"
                     type = "text"
                     bind = هزینهتعمیر
                     placeholder = "مثلاً 850000"
@@ -2267,7 +2363,8 @@ component پنجرهتعمیر:
                     color = "#0f172a"
                 end
             end
-            box:
+            label:
+                for = "log-note"
                 layout = "column"
                 gap = 5
                 span:
@@ -2277,6 +2374,7 @@ component پنجرهتعمیر:
                     content = "توضیحات — اختیاری"
                 end
                 input:
+                    id = "log-note"
                     type = "textarea"
                     bind = یادداشتتعمیر
                     placeholder = "قطعه، تعمیرگاه، نکته مهم..."
@@ -2297,7 +2395,8 @@ component پنجرهتعمیر:
                     border = 1, "solid", "#fecaca"
                     color = "#b91c1c"
                     font size = 13
-                    content = "⚠️ " + خطایتعمیر
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("⚠️") + " " + خطایتعمیر
                 end
             end
             box:
@@ -2403,7 +2502,96 @@ component سربرگسرویسها:
             border color = پیامپیشگزیدهخوب ? "#a7f3d0" : "#fecaca"
             color = پیامپیشگزیدهخوب ? "#047857" : "#b91c1c"
             font size = 12
-            content = (پیامپیشگزیدهخوب ? "✅ " : "⚠️ ") + پیامپیشگزیده
+            font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+            content = (پیامپیشگزیدهخوب ? نماد("✅") : نماد("⚠️")) + " " + پیامپیشگزیده
+        end
+    end
+end
+
+component انتخابگرآیکون:
+    box:
+        layout = "column"
+        gap = 6
+        span:
+            font size = 12
+            font weight = 600
+            color = "#475569"
+            content = "آیکون"
+        end
+        box:
+            layout = "row"
+            align = "center"
+            gap = 6
+            wrap = true
+            دکمهآیکون:
+                آیکون = "🛢️"
+            end
+            دکمهآیکون:
+                آیکون = "🌀"
+            end
+            دکمهآیکون:
+                آیکون = "❄️"
+            end
+            دکمهآیکون:
+                آیکون = "⚡"
+            end
+            دکمهآیکون:
+                آیکون = "⛽"
+            end
+            دکمهآیکون:
+                آیکون = "💧"
+            end
+            دکمهآیکون:
+                آیکون = "🛑"
+            end
+            دکمهآیکون:
+                آیکون = "🔁"
+            end
+            دکمهآیکون:
+                آیکون = "⚙️"
+            end
+            دکمهآیکون:
+                آیکون = "🔄"
+            end
+            دکمهآیکون:
+                آیکون = "🛞"
+            end
+            دکمهآیکون:
+                آیکون = "🔋"
+            end
+            دکمهآیکون:
+                آیکون = "🔍"
+            end
+            دکمهآیکون:
+                آیکون = "🔧"
+            end
+            دکمهآیکون:
+                آیکون = "💨"
+            end
+            دکمهآیکون:
+                آیکون = "🧯"
+            end
+            دکمهآیکون:
+                آیکون = "🧪"
+            end
+            دکمهآیکون:
+                آیکون = "📅"
+            end
+            if وباست:
+                input:
+                    type = "text"
+                    bind = ورودیآیکون
+                    width = 64
+                    text align = "center"
+                    font size = 18
+                    padding = 6
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    background = "#ffffff"
+                    color = "#0f172a"
+                    aria label = "آیکون دلخواه"
+                end
+            end
         end
     end
 end
@@ -2429,7 +2617,6 @@ component پنجرهپیشگزیده:
             padding = 20
             radius = 22
             background = "#ffffff"
-            shadow = 0, 24, 60, "#0f172a55"
             box:
                 layout = "row"
                 justify = "between"
@@ -2453,7 +2640,8 @@ component پنجرهپیشگزیده:
                     hover background = "#e2e8f0"
                     aria label = "بستن"
                     click = بستنپیشگزیده
-                    content = "✕"
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("✕")
                 end
             end
             span:
@@ -2539,7 +2727,8 @@ component پنجرهپیشگزیده:
                             shrink = 0
                             background = "#e2e8f0"
                             font size = 15
-                            content = ردیف.آیکون
+                            font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                            content = نماد(ردیف.آیکون)
                         end
                         box:
                             layout = "column"
@@ -2568,7 +2757,8 @@ component پنجرهپیشگزیده:
                     border = 1, "solid", "#fecaca"
                     color = "#b91c1c"
                     font size = 13
-                    content = "⚠️ " + خطایپیشگزیده
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("⚠️") + " " + خطایپیشگزیده
                 end
             end
             box:
@@ -2613,9 +2803,8 @@ component سرصفحه:
         gap = 16
         padding = 22
         radius = 24
-        background = linear(135deg, #0f172a, #1e3a8a)
+        background = "#172554"
         color = "#ffffff"
-        shadow = 0, 14, 34, "#1e3a8a40"
         box:
             layout = "row"
             justify = "between"
@@ -2636,7 +2825,8 @@ component سرصفحه:
                     background = "#ffffff26"
                     font size = 28
                     shrink = 0
-                    content = "🚘"
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("🚘")
                 end
                 box:
                     layout = "column"
@@ -2667,7 +2857,8 @@ component سرصفحه:
                 border = 1, "solid", "#ffffff33"
                 font size = 13
                 shrink = 0
-                content = "📅 " + تاریخکامل(امروز)
+                font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                content = نماد("📅") + " " + تاریخکامل(امروز)
             end
         end
         box:
@@ -2682,7 +2873,8 @@ component سرصفحه:
                 align = "end"
                 gap = 10
                 wrap = true
-                box:
+                label:
+                    for = "car-name"
                     layout = "column"
                     gap = 5
                     grow = 1
@@ -2693,6 +2885,7 @@ component سرصفحه:
                         content = "نام خودرو"
                     end
                     input:
+                        id = "car-name"
                         type = "text"
                         bind = پیشنویسنام
                         placeholder = "مثلاً پژو ۲۰۶"
@@ -2704,7 +2897,8 @@ component سرصفحه:
                         font size = 14
                     end
                 end
-                box:
+                label:
+                    for = "car-km"
                     layout = "column"
                     gap = 5
                     grow = 1
@@ -2715,6 +2909,7 @@ component سرصفحه:
                         content = "کارکرد فعلی (کیلومتر)"
                     end
                     input:
+                        id = "car-km"
                         type = "text"
                         bind = پیشنویسکارکرد
                         placeholder = "مثلاً 45000"
@@ -2827,7 +3022,8 @@ page:
                     border color = "#cbd5e1"
                     span:
                         font size = 34
-                        content = "🧰"
+                        font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                        content = نماد("🧰")
                     end
                     span:
                         font size = 15
@@ -2955,7 +3151,8 @@ page:
                     border = 1, "solid", "#e2e8f0"
                     span:
                         font size = 28
-                        content = "📋"
+                        font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                        content = نماد("📋")
                     end
                     span:
                         font size = 14
