@@ -1,6 +1,7 @@
 // یادآور سرویس خودرو — سرویس‌های دوره‌ای و تعمیرات را بر اساس کارکرد و زمان پیگیری می‌کند
 import calendar
 import dom
+import gui.device
 import os
 import str
 
@@ -49,6 +50,12 @@ mut خطایخودرو := ""
 mut پیامخودروها := ""
 mut پیامخودروهاخوب := false
 mut حذفخودروتایید := 0
+mut یادآوراعلان := بارگذارییادآوری()
+mut روزاعلانشده := بارگذاریاعلانروز()
+mut فرمیادآوری := false
+mut پیامیادآوری := ""
+mut پیامیادآوریخوب := false
+mut آمادهیادآوری := آمادهسازییادآوری()
 
 // ---------- گونه‌ها ----------
 struct سرویس:
@@ -114,6 +121,12 @@ func انبارشماره(کلید: str): int:
     if کلید == "carapp.active":
         ret 5
     end
+    if کلید == "carapp.notify":
+        ret 6
+    end
+    if کلید == "carapp.notified":
+        ret 7
+    end
     ret 0
 end
 
@@ -155,7 +168,7 @@ func انبارنویس(کلید: str, مقدار: str):
         بخشها = str.Split(خام, "\n␞\n")
     end
     mut نو := Vector {} as Vector<str>
-    repeat 6 in ن:
+    repeat 8 in ن:
         if ن < بخشها.Len():
             نو.Push(بخشها.Get(ن))
         else:
@@ -164,7 +177,7 @@ func انبارنویس(کلید: str, مقدار: str):
     end
     نو.Set(انبارشماره(کلید), مقدار)
     mut متن := ""
-    repeat 6 in ن:
+    repeat 8 in ن:
         if ن > 0:
             متن += "\n␞\n"
         end
@@ -507,6 +520,7 @@ func ذخیرهخودروها():
     end
     انبارنویس("carapp.cars", متن)
     انبارنویس("carapp.active", str.FromInt(خودروفعال as i64))
+    بروزرسانییادآوریها()
 end
 
 func ذخیرهمشخصات():
@@ -519,6 +533,198 @@ end
 
 func ذخیرهتعمیرها():
     ذخیرهخودروها()
+end
+
+// ---------- یادآوری با اعلان (در صورت موافقت کاربر) ----------
+func بارگذارییادآوری(): bool:
+    ret انبارخوان("carapp.notify") == "1"
+end
+
+func بارگذاریاعلانروز(): i64:
+    خام := انبارخوان("carapp.notified")
+    if خام.Len() == 0:
+        ret 0
+    end
+    mut خوب := false
+    ن := str.ToInt64(خام, خوب)
+    if not خوب:
+        ret 0
+    end
+    ret ن
+end
+
+func وضعیتمجوزاعلان(): int:
+    st := device.CheckPermission(device.Permission.Notifications)
+    if st == device.PermissionState.Granted:
+        ret 1
+    end
+    if st == device.PermissionState.Denied:
+        ret 2
+    end
+    ret 0
+end
+
+@leak "متن توضیحی تا پایان اجرا می‌ماند"
+func متنتوضیحییادآوری(): str:
+    st := وضعیتمجوزاعلان()
+    if st == 1:
+        ret "مجوز اعلان: داده شده است."
+    end
+    if st == 2:
+        ret "مجوز اعلان: رد شده یا در این دستگاه پشتیبانی نمی‌شود؛ برای فعال شدن، از تنظیمات مرورگر یا گوشی به این برنامه اجازهٔ اعلان بدهید."
+    end
+    ret "مجوز اعلان: هنوز پرسیده نشده است."
+end
+
+@leak "متن چیپ تا پایان اجرا می‌ماند"
+func متنچیپیادآوری(): str:
+    if یادآوراعلان:
+        ret نماد("🔔") + " یادآوری فعال"
+    end
+    ret نماد("🔔") + " یادآوری"
+end
+
+func بازکردنیادآوری():
+    فرمیادآوری = true
+    پیامیادآوری = ""
+    بروزرسانییادآوریها()
+end
+
+func بستنیادآوری():
+    فرمیادآوری = false
+    پیامیادآوری = ""
+end
+
+@leak "وضعیت یادآوری تا پایان اجرا زنده می‌ماند"
+func فعالسازییادآوری():
+    st := وضعیتمجوزاعلان()
+    if st == 2:
+        پیامیادآوری = "اعلان‌ها برای این برنامه رد شده یا پشتیبانی نمی‌شوند؛ از تنظیمات مرورگر یا گوشی، اجازهٔ اعلان را روشن کنید."
+        پیامیادآوریخوب = false
+        ret
+    end
+    mut ok := true
+    if st == 0:
+        ok = device.RequestPermission(device.Permission.Notifications)
+    end
+    st2 := وضعیتمجوزاعلان()
+    if not ok and st2 != 1:
+        پیامیادآوری = "درخواست اجازهٔ اعلان انجام نشد؛ دوباره تلاش کنید."
+        پیامیادآوریخوب = false
+        ret
+    end
+    if st2 == 2:
+        پیامیادآوری = "اجازهٔ اعلان داده نشد. اگر پنجرهٔ اجازه را رد کردید، از تنظیمات مرورگر یا گوشی آن را روشن کنید."
+        پیامیادآوریخوب = false
+        ret
+    end
+    یادآوراعلان = true
+    انبارنویس("carapp.notify", "1")
+    بروزرسانییادآوریها()
+    if st2 == 1:
+        پیامیادآوری = "یادآوری فعال شد؛ در روز سررسید سرویس‌های تاریخ‌دار، اعلان نمایش داده می‌شود."
+    else:
+        پیامیادآوری = "درخواست اجازهٔ اعلان نمایش داده شد؛ پس از اجازه دادن، یادآوری فعال می‌شود."
+    end
+    پیامیادآوریخوب = true
+end
+
+@leak "وضعیت یادآوری تا پایان اجرا زنده می‌ماند"
+func خاموشکردنیادآوری():
+    یادآوراعلان = false
+    انبارنویس("carapp.notify", "0")
+    بروزرسانییادآوریها()
+    پیامیادآوری = "یادآوری خاموش شد."
+    پیامیادآوریخوب = true
+end
+
+@leak "متن یادآوری تا پایان اجرا می‌ماند"
+func متنموعدمبدااعلان(): str:
+    mut متن := ""
+    each خ in خودروها:
+        mut نامها := ""
+        mut شمار := 0
+        each س in خ.سرویسها:
+            if س.هرماه > 0:
+                ب := موعدروز(س) - امروز
+                if ب <= 0:
+                    if شمار > 0:
+                        نامها += "، "
+                    end
+                    if ب < 0:
+                        نامها += س.نام + " (" + عددنمایش(-ب) + " روز گذشته)"
+                    else:
+                        نامها += س.نام + " (امروز)"
+                    end
+                    شمار++
+                end
+            end
+        end
+        if شمار > 0:
+            if متن.Len() > 0:
+                متن += " | "
+            end
+            متن += خ.نام + ": " + نامها
+        end
+    end
+    if متن.Len() > 220:
+        متن = str.Substr(متن, 0, 220) + "…"
+    end
+    ret متن
+end
+
+@leak "وضعیت یادآوری تا پایان اجرا زنده می‌ماند"
+func بروزرسانییادآوریها():
+    repeat 40 in ن:
+        device.CancelNotification(1001 + ن)
+    end
+    if not یادآوراعلان:
+        ret
+    end
+    if وضعیتمجوزاعلان() != 1:
+        ret
+    end
+    متن := متنموعدمبدااعلان()
+    if متن.Len() > 0 and روزاعلانشده != امروز:
+        ok := device.ShowNotification(900, "یادآوری سرویس خودرو", متن)
+        if ok:
+            روزاعلانشده = امروز
+            انبارنویس("carapp.notified", str.FromInt(امروز))
+        end
+    end
+    mut شم := 0
+    each خ in خودروها:
+        each س in خ.سرویسها:
+            if س.هرماه > 0 and شم < 40:
+                ب := موعدروز(س) - امروز
+                if ب > 0 and ب <= 18:
+                    عنوان := "یادآوری سرویس: " + خ.نام
+                    mut زمان := ""
+                    if ب == 1:
+                        زمان = "فردا"
+                    else:
+                        زمان = عددنمایش(ب) + " روز دیگر"
+                    end
+                    پیام := "موعد سرویس «" + س.نام + "» (" + متنفاصله(س) + ") " + زمان + " است."
+                    device.ScheduleNotification(1001 + شم, عنوان, پیام, (ب * 86400) as int)
+                    شم++
+                end
+            end
+        end
+    end
+end
+
+@leak "متن پیام تا پایان اجرا می‌ماند"
+func متنپیامیادآوری(): str:
+    if پیامیادآوریخوب:
+        ret نماد("✅") + " " + پیامیادآوری
+    end
+    ret نماد("⚠️") + " " + پیامیادآوری
+end
+
+func آمادهسازییادآوری(): int:
+    بروزرسانییادآوریها()
+    ret 0
 end
 
 // ---------- کمک‌تابع‌های متن و عدد ----------
@@ -1962,6 +2168,9 @@ pure func نماد(نشانه: str): str:
     end
     if نشانه == "📋":
         ret ""
+    end
+    if نشانه == "🔔":
+        ret ""
     end
     ret ""
 end
@@ -3544,6 +3753,177 @@ component پنجرهخودروها:
     end
 end
 
+component پنجرهیادآوری:
+    box:
+        position = "fixed"
+        top = 0
+        start = 0
+        end = 0
+        bottom = 0
+        layer = 75
+        background = "#0f172abf"
+        overflow y = "auto"
+        padding = 16
+        box:
+            layout = "column"
+            gap = 14
+            max width = 560
+            margin = 20, "auto"
+            padding = 20
+            radius = 22
+            background = "#ffffff"
+            box:
+                layout = "row"
+                justify = "between"
+                align = "center"
+                gap = 8
+                heading:
+                    size = 2
+                    margin = 0
+                    font size = 18
+                    color = "#0f172a"
+                    content = "یادآوری با اعلان"
+                end
+                button:
+                    padding = 4, 10
+                    radius = 9
+                    border = 0
+                    background = "#f1f5f9"
+                    color = "#475569"
+                    font size = 15
+                    cursor = "pointer"
+                    hover background = "#e2e8f0"
+                    aria label = "بستن"
+                    click = بستنیادآوری
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = نماد("✕")
+                end
+            end
+            span:
+                font size = 13
+                color = "#334155"
+                content = "اگر موافقت کنید، وقتی زمان سرویس دوره‌ای (بر اساس تاریخ) فرا برسد، یک اعلان روی همین دستگاه نمایش داده می‌شود تا سرویس را فراموش نکنید. این امکان اختیاری است و هر وقت بخواهید می‌توانید آن را خاموش کنید."
+            end
+            box:
+                layout = "column"
+                gap = 6
+                padding = 12, 14
+                radius = 14
+                background = "#f8fafc"
+                border = 1, "solid", "#e2e8f0"
+                box:
+                    layout = "row"
+                    align = "center"
+                    gap = 8
+                    wrap = true
+                    span:
+                        font size = 12
+                        color = "#64748b"
+                        content = "وضعیت یادآوری:"
+                    end
+                    box:
+                        padding = 3, 10
+                        radius = 99
+                        background = یادآوراعلان ? "#d1fae5" : "#e2e8f0"
+                        color = یادآوراعلان ? "#047857" : "#475569"
+                        font size = 12
+                        font weight = 700
+                        shrink = 0
+                        content = یادآوراعلان ? "فعال" : "خاموش"
+                    end
+                end
+                span:
+                    font size = 12
+                    color = "#475569"
+                    content = متنتوضیحییادآوری()
+                end
+            end
+            span:
+                font size = 11
+                color = "#94a3b8"
+                content = "یادآوری بر اساس تاریخ سررسید سرویس‌هایی است که فاصلهٔ زمانی (ماه) دارند. در اندروید اعلان در روز موعد هم زمان‌بندی می‌شود؛ در مرورگر، تا وقتی این صفحه باز است یا اولین بار که آن را باز کنید، اعلان نمایش داده می‌شود."
+            end
+            if پیامیادآوری.Len() > 0:
+                box:
+                    padding = 8, 12
+                    radius = 10
+                    background = پیامیادآوریخوب ? "#ecfdf5" : "#fef2f2"
+                    border width = 1
+                    border style = "solid"
+                    border color = پیامیادآوریخوب ? "#a7f3d0" : "#fecaca"
+                    color = پیامیادآوریخوب ? "#047857" : "#b91c1c"
+                    font size = 12
+                    font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                    content = متنپیامیادآوری()
+                end
+            end
+            box:
+                layout = "row"
+                justify = "end"
+                gap = 8
+                wrap = true
+                if یادآوراعلان:
+                    if وضعیتمجوزاعلان() != 1:
+                        button:
+                            padding = 10, 16
+                            radius = 11
+                            border = 0
+                            background = "#1d4ed8"
+                            color = "#ffffff"
+                            font size = 13
+                            font weight = 700
+                            cursor = "pointer"
+                            hover background = "#1e40af"
+                            click = فعالسازییادآوری
+                            content = "اجازه دادن به اعلان"
+                        end
+                    end
+                    button:
+                        padding = 10, 16
+                        radius = 11
+                        border = 1, "solid", "#fecaca"
+                        background = "#fff5f5"
+                        color = "#b91c1c"
+                        font size = 13
+                        font weight = 700
+                        cursor = "pointer"
+                        hover background = "#fee2e2"
+                        click = خاموشکردنیادآوری
+                        content = "خاموش کردن یادآوری"
+                    end
+                else:
+                    button:
+                        padding = 10, 16
+                        radius = 11
+                        border = 0
+                        background = "#1d4ed8"
+                        color = "#ffffff"
+                        font size = 13
+                        font weight = 700
+                        cursor = "pointer"
+                        hover background = "#1e40af"
+                        click = فعالسازییادآوری
+                        content = "فعال کردن یادآوری"
+                    end
+                end
+                button:
+                    padding = 10, 16
+                    radius = 11
+                    border = 1, "solid", "#cbd5e1"
+                    background = "#ffffff"
+                    color = "#334155"
+                    font size = 13
+                    font weight = 600
+                    cursor = "pointer"
+                    hover background = "#f1f5f9"
+                    click = بستنیادآوری
+                    content = "بستن"
+                end
+            end
+        end
+    end
+end
+
 component سرصفحه:
     box:
         layout = "column"
@@ -3642,6 +4022,21 @@ component سرصفحه:
                 cursor = "pointer"
                 click = بازکردنمدیریتخودروها
                 content = "+ خودرو جدید"
+            end
+            button:
+                padding = 7, 12
+                radius = 99
+                border width = 1
+                border style = "solid"
+                border color = یادآوراعلان ? "#86efac" : "#ffffff33"
+                background = یادآوراعلان ? "#ffffff" : "#ffffff1a"
+                color = یادآوراعلان ? "#065f46" : "#e0f2fe"
+                font size = 12
+                font weight = 700
+                cursor = "pointer"
+                font = "Font Awesome 6 Free", "Vazirmatn", "Tahoma", "sans"
+                click = بازکردنیادآوری
+                content = متنچیپیادآوری()
             end
         end
         box:
@@ -3982,6 +4377,9 @@ page:
         end
         if فرمخودروها:
             پنجرهخودروها: end
+        end
+        if فرمیادآوری:
+            پنجرهیادآوری: end
         end
     end
 end
