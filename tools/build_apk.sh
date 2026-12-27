@@ -11,7 +11,7 @@ export SALAM_MOBILE_ROOT
 salam build --platform=android main.salam -o dist -- --release \
   --id=ir.salamlang.carservice \
   --name="یادآور سرویس خودرو" \
-  --version 1.2.0 --build 2 \
+  --version 1.3.0 --build 3 \
   --icon=icon.png \
   --fonts fonts \
   --abi=arm64-v8a,armeabi-v7a
