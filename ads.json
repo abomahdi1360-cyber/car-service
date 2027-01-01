@@ -1,0 +1,20 @@
+{
+  "fallback": {
+    "enabled": true,
+    "badge": "فرش",
+    "title": "آگهی شما اینجا",
+    "subtitle": "فرش اصیل، گرمای خانه شما",
+    "tag": "تبلیغات",
+    "link": ""
+  },
+  "customers": {
+    "sample": {
+      "enabled": true,
+      "badge": "فرش",
+      "title": "آگهی شما اینجا",
+      "subtitle": "فرش دستباف، زیبایی و گرمای خانه",
+      "tag": "تبلیغات",
+      "link": "https://www.google.com/search?q=%D9%81%D8%B1%D8%B4"
+    }
+  }
+}

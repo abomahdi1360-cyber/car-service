@@ -37,5 +37,13 @@ s = re.sub(r'^[ \t]*تراز = "آغاز"\n', '', s, flags=re.M)
 #    Ready is translated as the page keyword ("آماده است") instead of the member.
 s = s.replace('دستگاه.وضعیت مکان.آماده است', 'دستگاه.وضعیت مکان.آماده')
 
+# 7) `js` package: translate leaves `import js` but rewrites js.X to جس.X
+s = s.replace('واردسازی js', 'واردسازی جاوااسکریپت')
+s = s.replace('جس.', 'جاوااسکریپت.')
+
+# 8) SALAM_JS macro must stay in English (not سلام جاوااسکریپت)
+s = s.replace('اگر سلام جاوااسکریپت:', 'اگر SALAM_JS:')
+s = s.replace('تعریف\u200cشده(SALAM_JS)', 'تعریف\u200cشده(سلام جاوااسکریپت)')
+
 open(dst, 'w', encoding='utf-8').write(s)
 print('postfix applied ->', dst)

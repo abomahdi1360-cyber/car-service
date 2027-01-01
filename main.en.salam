@@ -1,10 +1,20 @@
 // یادآور سرویس خودرو — سرویس‌های دوره‌ای و تعمیرات را بر اساس کارکرد و زمان پیگیری می‌کند
 import calendar
 import dom
+import encoding.json
 import gui.device
 import gui.ui
 import os
 import str
+
+if defined(SALAM_JS):
+    import js
+else:
+    import net.http
+end
+
+const AD_URL := "https://abomahdi1360-cyber.github.io/car-service/ads.json"
+const AD_CUSTOMER := ""
 
 // ---------- وضعیت برنامه و متغیرهای سراسری ----------
 mut امروز := calendar.JalaliToJDN(calendar.TodayJalali())
@@ -58,6 +68,14 @@ mut پیامیادآوری := ""
 mut پیامیادآوریخوب := false
 mut آمادهیادآوری := آمادهسازییادآوری()
 mut رضایتمکان := بارگذاریرضایتمکان()
+mut نمایشآگهی := true
+mut آگهیفعال := true
+mut آگهیبرچسب := "فرش"
+mut آگهیعنوان := "آگهی شما اینجا"
+mut آگهیزیرعنوان := "فرش اصیل، گرمای خانه شما"
+mut آگهیتگ := "تبلیغات"
+mut آگهیلینک := ""
+mut آمادهآگهی := بارگذاریآگهی()
 mut فرماجازهمکان := رضایتمکان.Len() == 0
 mut فرممکان := false
 mut مکانعرض := "0"
@@ -107,10 +125,109 @@ struct موردالگو:
     pub متنبازه: str = ""
 end
 
+struct آگهیمحتوا:
+    pub enabled: bool = true
+    pub badge: str = ""
+    pub title: str = ""
+    pub subtitle: str = ""
+    pub tag: str = ""
+    pub link: str = ""
+end
+
+struct پروندهآگهی:
+    pub fallback: آگهیمحتوا = آگهیمحتوا {}
+    pub customers: HashMap<str, آگهیمحتوا> = HashMap {}
+end
+
 struct خودروالگو:
     pub نام: str = ""
     pub توضیح: str = ""
     pub موارد: Vector<موردالگو> = Vector {}
+end
+
+// ---------- آگهی مرکزی (ads.json) ----------
+if defined(SALAM_JS):
+    func کدآگهی(): str:
+        try:
+            loc := js.Global("location").Get("search").Str()
+            if loc.Len() > 1:
+                each part in str.Split(loc.Substr(1, loc.Len() - 1), "&"):
+                    kv := str.Split(part, "=")
+                    if kv.Len() == 2 and kv.Get(0) == "c":
+                        ret kv.Get(1)
+                    end
+                end
+            end
+        catch e:
+            println e.message
+        end
+        ret AD_CUSTOMER
+    end
+
+    func دریافتآگهیمتن(url: str): str:
+        try:
+            xhr := js.Global("XMLHttpRequest").New0()
+            _ := xhr.CallWith("open", [js.Of("GET"), js.Of(url), js.Of(false)])
+            _ := xhr.Call0("send")
+            if xhr.Get("status").Int() == 200:
+                ret xhr.Get("responseText").Str()
+            end
+        catch e:
+            println e.message
+        end
+        ret ""
+    end
+else:
+    func کدآگهی(): str:
+        ret AD_CUSTOMER
+    end
+
+    func دریافتآگهیمتن(url: str): str:
+        try:
+            r := http.GetTimeout(url, 2500)
+            if http.Status(r) == 200:
+                ret http.Body(r)
+            end
+        catch e:
+            println e.message
+        end
+        ret ""
+    end
+end
+
+func بارگذاریآگهی():
+    متن := دریافتآگهیمتن(AD_URL)
+    if متن.Len() == 0:
+        ret
+    end
+    try:
+        mut پرونده := پروندهآگهی {}
+        json.Unmarshal(متن, پرونده)
+        mut محتوا := پرونده.fallback
+        کد := کدآگهی()
+        if کد.Len() > 0 and پرونده.customers.Has(کد):
+            محتوا = پرونده.customers.Get(کد)
+        end
+        آگهیفعال = محتوا.enabled
+        if محتوا.badge.Len() > 0: آگهیبرچسب = محتوا.badge end
+        if محتوا.title.Len() > 0: آگهیعنوان = محتوا.title end
+        if محتوا.subtitle.Len() > 0: آگهیزیرعنوان = محتوا.subtitle end
+        if محتوا.tag.Len() > 0: آگهیتگ = محتوا.tag end
+        آگهیلینک = محتوا.link
+    catch e:
+        آگهیفعال = true
+        println e.message
+    end
+end
+
+func بازکردنآگهی():
+    if آگهیلینک.Len() > 0:
+        _ := ui.OpenUrl(آگهیلینک)
+    end
+end
+
+func بستنآگهی():
+    نمایشآگهی = false
 end
 
 // ---------- ذخیره‌سازی و بازخوانی ----------
@@ -4803,6 +4920,96 @@ component سرصفحه:
     end
 end
 
+component بنرآگهی:
+    if نمایشآگهی and آگهیفعال:
+        box:
+            position = "fixed"
+            bottom = 0
+            right = 0
+            left = 0
+            layer = 60
+            padding = 8, 12
+            box:
+                layout = "row"
+                align = "center"
+                justify = "between"
+                gap = 10
+                max width = 1040
+                margin = 0, "auto"
+                padding = 10, 14
+                radius = 14
+                background = "#7f1d1d"
+                border width = 1
+                border style = "solid"
+                border color = "#f59e0b"
+                box:
+                    layout = "row"
+                    align = "center"
+                    gap = 12
+                    click = بازکردنآگهی
+                    box:
+                        padding = 8, 10
+                        radius = 10
+                        background = "#991b1b"
+                        border width = 1
+                        border style = "solid"
+                        border color = "#d97706"
+                        span:
+                            font size = 13
+                            font weight = 800
+                            color = "#fde68a"
+                            content = آگهیبرچسب
+                        end
+                    end
+                    box:
+                        layout = "column"
+                        gap = 2
+                        box:
+                            layout = "row"
+                            align = "center"
+                            gap = 8
+                            wrap = true
+                            span:
+                                font size = 13
+                                font weight = 700
+                                color = "#ffffff"
+                                content = آگهیعنوان
+                            end
+                            span:
+                                font size = 10
+                                color = "#fecaca"
+                                padding = 2, 8
+                                radius = 99
+                                background = "#991b1b"
+                                content = آگهیتگ
+                            end
+                        end
+                        span:
+                            font size = 11
+                            color = "#fde68a"
+                            content = آگهیزیرعنوان
+                        end
+                    end
+                end
+                button:
+                    padding = 4, 8
+                    radius = 8
+                    border = 0
+                    background = "transparent"
+                    color = "#fecaca"
+                    font size = 16
+                    font weight = 700
+                    cursor = "pointer"
+                    hover background = "#991b1b"
+                    hover color = "#ffffff"
+                    click = بستنآگهی
+                    content = "×"
+                end
+            end
+        end
+    end
+end
+
 // ---------- صفحه اصلی ----------
 page:
     title = "یادآور سرویس خودرو"
@@ -4824,7 +5031,7 @@ page:
         background = "#eef2f7"
         color = "#0f172a"
         font size = 14
-        padding = 0, 0, 48, 0
+        padding = 0, 0, 96, 0
         box:
             layout = "column"
             gap = 18
@@ -5016,6 +5223,7 @@ page:
                 content = "تمام اطلاعات فقط در همین مرورگر (حافظه محلی) ذخیره میشود و به جایی ارسال نمیشود."
             end
         end
+        بنرآگهی: end
         if فرمسرویس:
             پنجرهسرویس: end
         end
