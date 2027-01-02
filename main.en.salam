@@ -195,10 +195,10 @@ else:
     end
 end
 
-func بارگذاریآگهی():
+func بارگذاریآگهی(): bool:
     متن := دریافتآگهیمتن(AD_URL)
     if متن.Len() == 0:
-        ret
+        ret false
     end
     try:
         mut پرونده := پروندهآگهی {}
@@ -214,9 +214,11 @@ func بارگذاریآگهی():
         if محتوا.زیرعنوان.Len() > 0: آگهیزیرعنوان = محتوا.زیرعنوان end
         if محتوا.برچسب.Len() > 0: آگهیتگ = محتوا.برچسب end
         آگهیلینک = محتوا.لینک
+        ret true
     catch e:
         آگهیفعال = true
         println e.message
+        ret false
     end
 end
 
