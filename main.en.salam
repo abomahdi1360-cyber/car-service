@@ -126,17 +126,17 @@ struct موردالگو:
 end
 
 struct آگهیمحتوا:
-    pub enabled: bool = true
-    pub badge: str = ""
-    pub title: str = ""
-    pub subtitle: str = ""
-    pub tag: str = ""
-    pub link: str = ""
+    pub فعال: bool = true
+    pub نشان: str = ""
+    pub عنوان: str = ""
+    pub زیرعنوان: str = ""
+    pub برچسب: str = ""
+    pub لینک: str = ""
 end
 
 struct پروندهآگهی:
-    pub fallback: آگهیمحتوا = آگهیمحتوا {}
-    pub customers: HashMap<str, آگهیمحتوا> = HashMap {}
+    pub پیشفرض: آگهیمحتوا = آگهیمحتوا {}
+    pub مشتریان: HashMap<str, آگهیمحتوا> = HashMap {}
 end
 
 struct خودروالگو:
@@ -203,17 +203,17 @@ func بارگذاریآگهی():
     try:
         mut پرونده := پروندهآگهی {}
         json.Unmarshal(متن, پرونده)
-        mut محتوا := پرونده.fallback
+        mut محتوا := پرونده.پیشفرض
         کد := کدآگهی()
-        if کد.Len() > 0 and پرونده.customers.Has(کد):
-            محتوا = پرونده.customers.Get(کد)
+        if کد.Len() > 0 and پرونده.مشتریان.Has(کد):
+            محتوا = پرونده.مشتریان.Get(کد)
         end
-        آگهیفعال = محتوا.enabled
-        if محتوا.badge.Len() > 0: آگهیبرچسب = محتوا.badge end
-        if محتوا.title.Len() > 0: آگهیعنوان = محتوا.title end
-        if محتوا.subtitle.Len() > 0: آگهیزیرعنوان = محتوا.subtitle end
-        if محتوا.tag.Len() > 0: آگهیتگ = محتوا.tag end
-        آگهیلینک = محتوا.link
+        آگهیفعال = محتوا.فعال
+        if محتوا.نشان.Len() > 0: آگهیبرچسب = محتوا.نشان end
+        if محتوا.عنوان.Len() > 0: آگهیعنوان = محتوا.عنوان end
+        if محتوا.زیرعنوان.Len() > 0: آگهیزیرعنوان = محتوا.زیرعنوان end
+        if محتوا.برچسب.Len() > 0: آگهیتگ = محتوا.برچسب end
+        آگهیلینک = محتوا.لینک
     catch e:
         آگهیفعال = true
         println e.message
